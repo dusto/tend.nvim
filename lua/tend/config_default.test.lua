@@ -105,5 +105,34 @@ describe("config_default", function()
 
             assert.is_table(cfg)
         end)
+
+        it("accepts partial collab keymaps", function()
+            --- @type tend.PartialUserConfig
+            local cfg = {
+                collab = { keymaps = { accept = "<leader>a" } },
+            }
+
+            assert.equal("<leader>a", cfg.collab.keymaps.accept)
+        end)
+    end)
+
+    describe("collab defaults", function()
+        it("ships buffer-local collab keymaps", function()
+            local Defaults = require("tend.config_default")
+            assert.same({
+                delegate = "<localLeader>td",
+                run = "<localLeader>dr",
+                run_all = "<localLeader>dR",
+                accept = "ga",
+                reject = "gr",
+                diff = "gd",
+                next_section = "]a",
+                prev_section = "[a",
+                roster = "<localLeader>ds",
+                toggle_mode = "<localLeader>dm",
+            }, Defaults.collab.keymaps)
+            assert.equal("staged", Defaults.collab.apply_mode)
+            assert.equal("manual", Defaults.collab.trigger_mode)
+        end)
     end)
 end)

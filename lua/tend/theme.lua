@@ -25,6 +25,12 @@ Theme.HL_GROUPS = {
     SPINNER_SEARCHING = "TendSpinnerSearching",
     SPINNER_BUSY = "TendSpinnerBusy",
     THINKING = "TendThinking",
+
+    COLLAB_WORKING = "TendCollabWorking",
+    COLLAB_STAGED = "TendCollabStaged",
+    COLLAB_DIRECT = "TendCollabDirect",
+    COLLAB_COMMENT = "TendCollabComment",
+    COLLAB_SIGN = "TendCollabSign",
 }
 
 local COLORS = {
@@ -41,6 +47,10 @@ local COLORS = {
     spinner_generating_fg = "#61afef",
     spinner_thinking_fg = "#c678dd",
     spinner_searching_fg = "#e5c07b",
+
+    collab_working_fg = "#61afef",
+    collab_staged_fg = "#e5c07b",
+    collab_direct_fg = "#98c379",
 }
 
 --- A lang map of extension to language identifier for markdown code fences
@@ -104,6 +114,13 @@ function Theme.setup()
 
         -- Thinking block highlight
         { Theme.HL_GROUPS.THINKING, { link = "Comment" } },
+
+        -- Collab mode overlays (status banners, proposals, comments, attribution)
+        { Theme.HL_GROUPS.COLLAB_WORKING, { fg = COLORS.collab_working_fg, italic = true } },
+        { Theme.HL_GROUPS.COLLAB_STAGED, { fg = COLORS.collab_staged_fg, bold = true } },
+        { Theme.HL_GROUPS.COLLAB_DIRECT, { bg = COLORS.diff_add_word_bg } },
+        { Theme.HL_GROUPS.COLLAB_COMMENT, { link = "DiagnosticVirtualTextInfo" } },
+        { Theme.HL_GROUPS.COLLAB_SIGN, { link = "DiagnosticSignInfo" } },
     }
     -- stylua: ignore end
 

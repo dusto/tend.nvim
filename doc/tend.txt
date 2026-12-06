@@ -261,6 +261,24 @@ daemon ~
                   Default: claude (`.claude/agents`) and opencode
                   (`.opencode/agent`).
 
+                                          *tend-config-collab*
+collab ~
+  Type: `table`
+
+  Settings for document-first collaborative editing (see |tend-collab|).
+
+  `apply_mode`    Default apply mode for |:TendCollab|: `"staged"`,
+                  `"direct"`, or `"gated"`. Default: `"staged"`.
+  `trigger_mode`  When directives dispatch: `"manual"` or `"on_save"`.
+                  Default: `"manual"`.
+  `keymaps`       Buffer-local keymaps installed while collab mode is active:
+                  `delegate` (`<localLeader>td`, normal + visual),
+                  `run` (`<localLeader>dr`), `run_all` (`<localLeader>dR`),
+                  `accept` (`ga`), `reject` (`gr`), `diff` (`gd`),
+                  `next_section` (`]a`), `prev_section` (`[a`),
+                  `roster` (`<localLeader>ds`),
+                  `toggle_mode` (`<localLeader>dm`).
+
                                           *tend-config-hooks*
 hooks ~
   Type: `table`
@@ -718,6 +736,11 @@ loads, that definition is preserved.
   `TendCodeBlockFence`    Tool call left border      Links to Directory
   `TendTitle`             Window titles              bg=#2787b0 fg=#000000
   `TendThinking`          Thinking block text        Links to Comment
+  `TendCollabWorking`     Collab agent working       fg=#61afef italic
+  `TendCollabStaged`      Collab staged proposal     fg=#e5c07b bold
+  `TendCollabDirect`      Collab attribution flash   bg=#155729
+  `TendCollabComment`     Collab review comments     DiagnosticVirtualTextInfo
+  `TendCollabSign`        Collab comment gutter sign DiagnosticSignInfo
 
 Spinner highlight groups (not user-overridable in config, but
 can be set via |nvim_set_hl()|):
@@ -1307,6 +1330,62 @@ Memory activity ~
 The daemon may also drive these directly: when it has a change set to
 show it calls `editor.open` / `editor.diff` on the bound editor, which
 the plugin renders the same way.
+
+                                                           *tend-collab*
+Document-first collaborative editing ~
+
+Edit a Markdown document live alongside one or more agents, each scoped to
+named heading or `@tend` directive sections tracked by buffer extmarks:
+
+>markdown
+  <!-- @tend id=sec-auth role=security provider=claude -->
+  > Threat-model the login flow.
+  <!-- @tend:content id=sec-auth -->
+  ...section body...
+  <!-- @tend:end id=sec-auth -->
+<
+
+A single-line directive directly under a heading configures that section:
+
+>markdown
+  ## Alternatives
+  <!-- @tend role=architect provider=claude Compare approaches -->
+<
+
+                                                           *:TendCollab*
+:TendCollab [staged|direct|gated|off]
+  Toggle document-first collab mode on the current buffer, switch its apply
+  mode, or turn it off (`off`). With no argument, opens collab mode using
+  `collab.apply_mode` (default `staged`) or closes it if already active.
+  Requires an open workspace (run |:TendConnect| first).
+
+                                                       *:TendCollabMode*
+:TendCollabMode [staged|direct|gated]
+  Switch the current buffer's apply mode live. With no argument, cycles
+  `staged` -> `direct` -> `gated` -> `staged`.
+
+                                                         *:TendDelegate*
+:[range]TendDelegate
+  Insert a fenced `@tend` directive block below the cursor, or wrap the
+  selected `[range]` as its body. Prompts for an optional role and direction
+  text, and syncs anchors when collab mode is active.
+
+                                                        *:TendCollabRun*
+:TendCollabRun[!]
+  Sync anchors and dispatch the `@tend` directive under the cursor to its
+  configured provider (or the default provider from |:TendProvider|).
+  Unchanged directives are skipped unless `!` is passed.
+
+                                                     *:TendCollabRunAll*
+:TendCollabRunAll[!]
+  Sync anchors and dispatch every changed `@tend` directive in the buffer
+  (`!` forces re-dispatch of unchanged directives too).
+
+                                                     *:TendCollabRoster*
+:TendCollabRoster
+  Open a compact floating roster of delegated/active sections in the current
+  buffer with role/provider, live agent state, and pending proposal count.
+  Press `<CR>` to jump to a section or `q` to close.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:

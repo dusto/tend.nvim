@@ -57,6 +57,15 @@ describe("tend.daemon.file_service", function()
         return svc, provider
     end
 
+    it("exposes its provider's anchor store for collab mode", function()
+        local store = require("tend.daemon.anchor_store").AnchorStore.new()
+        local provider = require("tend.daemon.file_provider").FileProvider.new({
+            anchors = store,
+        })
+        local svc = FileServiceMod.FileService.new({ provider = provider })
+        assert.is_true(rawequal(store, svc:anchor_store()))
+    end)
+
     it(
         "read_buffer forwards the uri and replies with the provider result",
         function()

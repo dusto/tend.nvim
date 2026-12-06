@@ -31,6 +31,13 @@ function FileService.new(opts)
     }, FileService)
 end
 
+--- The anchor store editor.patch_buffer resolves anchors in. Collab mode
+--- places its section extmarks here, so a patch targets exactly them.
+--- @return tend.daemon.AnchorStore anchors
+function FileService:anchor_store()
+    return self.provider.anchors
+end
+
 --- The wire URI from params, defaulting to empty (the active buffer).
 --- @param params table|nil
 --- @return string uri

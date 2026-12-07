@@ -112,7 +112,10 @@ describe("tend.collab.manager", function()
     --- @param type string
     --- @param payload table
     local function push(type, payload)
-        tracked[#tracked].on_event({ type = type, payload = payload })
+        tracked[#tracked].on_event(
+            { type = type, payload = payload },
+            { replayed = false }
+        )
     end
 
     --- @param overrides table|nil

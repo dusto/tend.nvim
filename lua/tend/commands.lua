@@ -995,7 +995,8 @@ function Context:track_workspace(workspace_id)
     self.conn.subscriber:track({
         workspace_id = workspace_id,
         stream_id = stream_id,
-        on_event = function(event)
+        on_event = function(event, meta)
+            self.conn:handle_event(event, meta)
             self.conn.approvals:handle_event(event)
             self:apply_memory_activity(event)
         end,
@@ -2305,7 +2306,7 @@ function Context:approve()
         if not err and count == 0 then
             info("tend: no pending approvals")
         end
-    end)
+    end, { manual = true })
 end
 
 --- Toggle, enable, switch mode, or disable collab mode on the current buffer.

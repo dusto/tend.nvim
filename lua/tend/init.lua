@@ -1,4 +1,6 @@
 local Config = require("tend.config")
+local ConfigDefault = require("tend.config_default")
+local SurfaceTracker = require("tend.daemon.surface_tracker")
 local Commands = require("tend.commands")
 local Theme = require("tend.theme")
 local Object = require("tend.utils.object")
@@ -196,6 +198,26 @@ function Tend.setup(opts)
             { title = "Tend: user config merge error" }
         )
     end
+
+    if type(Config.ui) ~= "table" then
+        Logger.notify(
+            "[Tend] ui must be a table, got "
+                .. vim.inspect(Config.ui)
+                .. "; using defaults",
+            vim.log.levels.ERROR
+        )
+        Config.ui = vim.deepcopy(ConfigDefault.ui)
+    end
+    local mode, valid = SurfaceTracker.resolve_mode(Config.ui.external_surfaces)
+    if not valid then
+        Logger.notify(
+            "[Tend] ui.external_surfaces must be 'auto' or 'never', got "
+                .. vim.inspect(Config.ui.external_surfaces)
+                .. "; using 'auto'",
+            vim.log.levels.ERROR
+        )
+    end
+    Config.ui.external_surfaces = mode
 
     -- Daemon-client commands (:TendConnect and friends). Runs on every setup —
     -- not just the first — so daemon config changes rebuild the command

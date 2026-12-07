@@ -77,6 +77,7 @@ end
 --- @field private view tend.approval.ViewSurface
 --- @field private client tend.rpc.Client|nil current connection, nil while down
 --- @field private on_error fun(msg: string)
+--- @field private suppress_auto_show fun(): boolean
 local Manager = {}
 Manager.__index = Manager
 M.Manager = Manager
@@ -85,6 +86,7 @@ M.Manager = Manager
 --- @field view? tend.approval.ViewSurface Override the default float view.
 --- @field keys? tend.approval.ViewKeys Keymaps for the default view.
 --- @field on_error? fun(msg: string) Reports respond/sync errors.
+--- @field suppress_auto_show? fun(): boolean True while another client owns the approvals surface; defers the automatic popup (pending state and manual opens are unaffected).
 
 --- @param opts? tend.approval.ManagerOpts
 --- @return tend.approval.Manager
@@ -94,6 +96,9 @@ function Manager.new(opts)
     local self = setmetatable({
         model = model,
         client = nil,
+        suppress_auto_show = opts.suppress_auto_show or function()
+            return false
+        end,
         on_error = opts.on_error or function(msg)
             Logger.notify(msg, vim.log.levels.ERROR)
         end,
@@ -124,10 +129,34 @@ function Manager:disconnected()
     self.client = nil
 end
 
+--- Automatic popup: shown unless an external client owns the surface. While
+--- suppressed the view is only refreshed, so a float the user opened manually
+--- (:TendApprove) stays in sync without a hidden one being opened.
+--- @private
+function Manager:auto_show()
+    if self.suppress_auto_show() then
+        self.view:refresh()
+    else
+        self.view:show()
+    end
+end
+
+--- The last external approvals owner went away: surface what is still pending
+--- in the native view (once; nothing pending means nothing to show).
+function Manager:external_owner_released()
+    if self.model:count() > 0 then
+        self:auto_show()
+    end
+end
+
 --- Rebuild the pending set from approval.list and surface the view. The
 --- optional callback receives (err, pending_count) once the sync settles.
+--- Automatic syncs defer to an external approvals owner; pass
+--- `{ manual = true }` for a user-triggered open that always shows.
 --- @param cb? fun(err: string|nil, count: integer|nil)
-function Manager:sync(cb)
+--- @param opts? { manual?: boolean }
+function Manager:sync(cb, opts)
+    local manual = opts ~= nil and opts.manual == true
     local client = self.client
     if not client then
         local msg = "tend.approval: not connected"
@@ -158,7 +187,11 @@ function Manager:sync(cb)
         end
         self.model:replace(approvals)
         if self.model:count() > 0 then
-            self.view:show()
+            if manual then
+                self.view:show()
+            else
+                self:auto_show()
+            end
         else
             self.view:refresh()
         end
@@ -202,7 +235,7 @@ function Manager:handle_prompt(params)
     end
     local approval = normalize(params)
     if approval and self.model:add(approval) then
-        self.view:show()
+        self:auto_show()
     end
 end
 

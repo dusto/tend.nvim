@@ -326,4 +326,93 @@ describe("tend.approval.manager", function()
         })
         assert.equal(before, #sent)
     end)
+    describe("external approvals surface", function()
+        local function gated(suppressed)
+            local view = fake_view()
+            local manager = ManagerMod.Manager.new({
+                view = view,
+                on_error = function() end,
+                suppress_auto_show = function()
+                    return suppressed.value
+                end,
+            })
+            return manager, view
+        end
+
+        local function raise(client)
+            client:feed(frame({
+                jsonrpc = "2.0",
+                method = ManagerMod.METHOD_PROMPT_RAISE,
+                params = raise_params,
+            }))
+        end
+
+        it(
+            "tracks but does not auto-show prompt.raise while suppressed",
+            function()
+                local manager, view = gated({ value = true })
+                local client = bootstrapped(manager, {})
+                raise(client)
+                assert.equal(1, manager.model:count())
+                assert.equal(0, view.shows)
+            end
+        )
+
+        it("does not auto-show a bootstrap sync while suppressed", function()
+            local manager, view = gated({ value = true })
+            bootstrapped(manager, {
+                { approval_id = "ap-1", session_id = "s", kind = "pane_run" },
+            })
+            assert.equal(1, manager.model:count())
+            assert.equal(0, view.shows)
+        end)
+
+        it("refreshes (never shows) a suppressed prompt.raise", function()
+            local manager, view = gated({ value = true })
+            local client = bootstrapped(manager, {})
+            local before = view.refreshes
+            raise(client)
+            assert.equal(before + 1, view.refreshes)
+            assert.equal(0, view.shows)
+        end)
+
+        it("a manual sync always shows", function()
+            local manager, view = gated({ value = true })
+            local client, sent = bootstrapped(manager, {})
+            raise(client)
+            manager:sync(nil, { manual = true })
+            client:feed(frame({
+                jsonrpc = "2.0",
+                id = sent[#sent].id,
+                result = {
+                    approvals = {
+                        {
+                            approval_id = "ap-2",
+                            session_id = "ses-1",
+                            kind = "pane_run",
+                        },
+                    },
+                },
+            }))
+            assert.equal(1, view.shows)
+        end)
+
+        it("releasing the owner shows pending approvals once", function()
+            local flag = { value = true }
+            local manager, view = gated(flag)
+            local client = bootstrapped(manager, {})
+            raise(client)
+            assert.equal(0, view.shows)
+            flag.value = false
+            manager:external_owner_released()
+            assert.equal(1, view.shows)
+        end)
+
+        it("releasing the owner with nothing pending shows nothing", function()
+            local manager, view = gated({ value = false })
+            bootstrapped(manager, {})
+            manager:external_owner_released()
+            assert.equal(0, view.shows)
+        end)
+    end)
 end)

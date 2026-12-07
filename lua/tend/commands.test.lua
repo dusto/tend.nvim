@@ -80,6 +80,10 @@ describe("tend.commands", function()
                         return self.lines
                     end,
                 },
+                surface_events = {},
+                handle_event = function(self, event)
+                    table.insert(self.surface_events, event)
+                end,
                 start = function(self)
                     self.started = self.started + 1
                 end,
@@ -396,6 +400,23 @@ describe("tend.commands", function()
             )
         end
     )
+
+    it("workspace-stream events also reach the surface tracker", function()
+        child.lua([[
+            _G.replies["workspace.open"] = {
+                result = { workspace_id = "ws-1", worktree_root = "/repo" },
+            }
+            vim.cmd("TendConnect")
+            _G.conn.subscriber.tracked[1].on_event({
+                type = "client_surfaces_updated",
+                payload = { surfaces = { approvals = { "kitty-1" } } },
+            })
+        ]])
+        assert.equal(
+            "client_surfaces_updated",
+            child.lua_get("_G.conn.surface_events[1].type")
+        )
+    end)
 
     it("surfaces memory_written activity as a notice", function()
         child.lua([[

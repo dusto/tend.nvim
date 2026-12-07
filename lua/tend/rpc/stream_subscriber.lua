@@ -31,7 +31,12 @@ M.ERR_CURSOR_COMPACTED = 1001
 --- @class tend.rpc.TrackedStream
 --- @field workspace_id string
 --- @field stream_id string
---- @field on_event fun(event: table)
+--- @field on_event fun(event: table, meta: tend.rpc.EventMeta)
+--- @field subscribing? boolean subscribe reply pending (pushes are replay)
+--- @field tail? integer high-water seq reported by the last subscribe
+
+--- @class tend.rpc.EventMeta
+--- @field replayed boolean History delivered by the subscription, not live.
 
 --- @class tend.rpc.StreamSubscriber
 --- @field private cursors tend.rpc.CursorStore
@@ -165,11 +170,18 @@ function StreamSubscriber:subscribe(stream)
         return
     end
     local last_seq = self.cursors:get(stream.workspace_id, stream.stream_id)
+    stream.subscribing = true
+    stream.tail = nil
     client:request(M.METHOD_SUBSCRIBE, {
         stream_id = stream.stream_id,
         last_seq = last_seq,
-    }, function(err)
-        -- result.tail is informational; live records follow via event.push.
+    }, function(err, result)
+        stream.subscribing = false
+        -- Records at or below result.tail are replayed history; later ones are
+        -- live and follow via event.push.
+        if not err and type(result) == "table" then
+            stream.tail = tonumber(result.tail)
+        end
         if err then
             self:on_subscribe_error(stream, err)
         end
@@ -238,7 +250,14 @@ function StreamSubscriber:handle_push(params)
     end
     -- Deliver before advancing: if the listener errors, the record is not
     -- marked processed and will be redelivered on the next resubscribe.
-    local ok, err = pcall(stream.on_event, event)
+    -- Until the subscribe reply names the tail, every push is replay.
+    local replayed = stream.subscribing == true
+        or (
+            stream.tail ~= nil
+            and event.seq ~= nil
+            and event.seq <= stream.tail
+        )
+    local ok, err = pcall(stream.on_event, event, { replayed = replayed })
     if not ok then
         self.on_error(
             "tend.rpc: event handler for "

@@ -13,7 +13,7 @@ describe("tend.ui.diff_review", function()
             _G.tmp = vim.fn.tempname()
             vim.fn.mkdir(_G.tmp, "p")
             _G.uri = function(name)
-                return vim.uri_from_fname(_G.tmp .. "/" .. name)
+                return require("tend.uri").from_fname(_G.tmp .. "/" .. name)
             end
             _G.write = function(name, text)
                 vim.fn.writefile(vim.split(text, "\n"), _G.tmp .. "/" .. name)

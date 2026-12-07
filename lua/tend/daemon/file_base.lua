@@ -20,9 +20,11 @@ function M.resolve(uri)
     if uri == nil or uri == "" then
         bufnr = vim.api.nvim_get_current_buf()
     else
-        bufnr = vim.uri_to_bufnr(uri)
+        bufnr = require("tend.uri").to_bufnr(uri)
     end
-    return bufnr, vim.api.nvim_buf_is_loaded(bufnr), vim.uri_from_bufnr(bufnr)
+    return bufnr,
+        vim.api.nvim_buf_is_loaded(bufnr),
+        require("tend.uri").from_bufnr(bufnr)
 end
 
 --- Read a closed file's raw bytes (exactly, including a trailing newline) so a
@@ -59,11 +61,11 @@ end
 --- @param uri string
 --- @return table base wire FileBase
 function M.base_of(uri)
-    local bufnr = vim.uri_to_bufnr(uri)
+    local bufnr = require("tend.uri").to_bufnr(uri)
     if vim.api.nvim_buf_is_loaded(bufnr) then
         return { changedtick = vim.api.nvim_buf_get_changedtick(bufnr) }
     end
-    local bytes = M.read_bytes(vim.uri_to_fname(uri)) or ""
+    local bytes = M.read_bytes(require("tend.uri").to_fname(uri)) or ""
     return { content_hash = vim.fn.sha256(bytes) }
 end
 

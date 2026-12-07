@@ -49,7 +49,7 @@ function FileProvider:read_buffer(uri)
             open = true,
         }
     end
-    local bytes = FileBase.read_bytes(vim.uri_to_fname(buf_uri))
+    local bytes = FileBase.read_bytes(require("tend.uri").to_fname(buf_uri))
     if bytes == nil then
         return { content = "", base = vim.empty_dict(), open = false }
     end

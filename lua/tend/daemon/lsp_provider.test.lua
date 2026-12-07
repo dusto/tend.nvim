@@ -13,7 +13,7 @@ describe("tend.daemon.lsp_provider", function()
         vim.fn.bufload(bufnr)
         vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines or {})
         table.insert(scratch, bufnr)
-        return bufnr, vim.uri_from_bufnr(bufnr)
+        return bufnr, require("tend.uri").from_bufnr(bufnr)
     end
 
     after_each(function()

@@ -114,7 +114,7 @@ local function file_uri_path(uri)
     if type(uri) ~= "string" or uri:sub(1, 7) ~= "file://" then
         return nil
     end
-    return vim.uri_to_fname(uri)
+    return require("tend.uri").to_fname(uri)
 end
 
 --- Render a filesystem_access approval as a read-consent decision, never a diff.

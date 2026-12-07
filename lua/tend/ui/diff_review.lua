@@ -24,7 +24,7 @@ local NS_PREFIX = "tend://review/"
 --- @param uri string a file:// uri
 --- @return string path
 local function uri_to_path(uri)
-    return vim.uri_to_fname(uri)
+    return require("tend.uri").to_fname(uri)
 end
 
 --- @param text string

@@ -11,7 +11,7 @@ describe("tend.daemon.file_base", function()
         vim.fn.bufload(bufnr)
         vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines or {})
         table.insert(scratch, bufnr)
-        return bufnr, vim.uri_from_bufnr(bufnr)
+        return bufnr, require("tend.uri").from_bufnr(bufnr)
     end
 
     local function write_temp(bytes)
@@ -82,7 +82,7 @@ describe("tend.daemon.file_base", function()
 
     it("base_of hashes disk bytes for a closed file", function()
         local path = write_temp("hello world\n")
-        local uri = vim.uri_from_fname(path)
+        local uri = require("tend.uri").from_fname(path)
         local base = FileBase.base_of(uri)
         assert.equal(vim.fn.sha256("hello world\n"), base.content_hash)
         assert.is_nil(base.changedtick)

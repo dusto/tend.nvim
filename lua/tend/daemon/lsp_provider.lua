@@ -56,11 +56,12 @@ local function line_reader()
     return function(uri, row)
         local lines = cache[uri]
         if lines == nil then
-            local b = vim.uri_to_bufnr(uri)
+            local b = require("tend.uri").to_bufnr(uri)
             if vim.api.nvim_buf_is_loaded(b) then
                 lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
             else
-                local bytes = FileBase.read_bytes(vim.uri_to_fname(uri))
+                local bytes =
+                    FileBase.read_bytes(require("tend.uri").to_fname(uri))
                 lines = bytes and vim.split(bytes, "\n", { plain = true }) or {}
             end
             cache[uri] = lines
@@ -119,7 +120,7 @@ function LspProvider:current_buffer()
     then
         return { uri = "" }
     end
-    return { uri = vim.uri_from_bufnr(bufnr) }
+    return { uri = require("tend.uri").from_bufnr(bufnr) }
 end
 
 --- @param uri string|nil

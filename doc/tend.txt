@@ -279,6 +279,39 @@ collab ~
                   `roster` (`<localLeader>ds`),
                   `toggle_mode` (`<localLeader>dm`).
 
+                                          *tend-config-ui*
+ui ~
+  Type: `table`
+
+  Coordination with other tend clients (a terminal panel, a standalone
+  approvals TUI, ...) connected to the same daemon. Independent of any
+  terminal or host: Neovim stays fully standalone when no other client is
+  connected.
+
+  `external_surfaces`
+                  `"auto"` | `"never"`. Default: `"auto"`.
+                  - `"auto"`: while another live client (not this editor)
+                    owns the `approvals` surface, the approval float no
+                    longer pops up on its own. Pending approvals are still
+                    tracked, and |:TendApprove| always opens the float
+                    manually. When that client disconnects (or the daemon
+                    drops it), the float resumes automatically and shows
+                    anything still pending.
+                  - `"never"`: always show the native auto-popup.
+                  Any other value is reported at |tend.setup()| and treated
+                  as `"auto"`. Ownership is learned from the daemon's
+                  `client_surfaces_updated` workspace event and the
+                  `client.register` result; a daemon that sends neither
+                  behaves exactly as before. Ownership is cleared on
+                  disconnect.
+
+>lua
+  --- @type tend.PartialUserConfig
+  opts = {
+    ui = { external_surfaces = "auto" },  -- or "never"
+  }
+<
+
                                           *tend-config-hooks*
 hooks ~
   Type: `table`

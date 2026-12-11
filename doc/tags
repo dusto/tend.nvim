@@ -39,6 +39,7 @@ tend-config-diff-review	tend.txt	/*tend-config-diff-review*
 tend-config-headers	tend.txt	/*tend-config-headers*
 tend-config-hooks	tend.txt	/*tend-config-hooks*
 tend-config-settings	tend.txt	/*tend-config-settings*
+tend-config-ui	tend.txt	/*tend-config-ui*
 tend-config-windows	tend.txt	/*tend-config-windows*
 tend-configuration	tend.txt	/*tend-configuration*
 tend-contents	tend.txt	/*tend-contents*

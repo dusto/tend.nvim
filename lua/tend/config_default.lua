@@ -18,6 +18,10 @@
 --- @field persona_dirs? string[] User-scoped dirs :TendPersona scans for *.md personas
 --- @field persona_sources? tend.persona.Source[] Harness agent dirs :TendPersona imports from
 
+--- UI coordination with other tend clients (terminal panels, ...).
+--- @class tend.UserConfig.Ui
+--- @field external_surfaces "auto"|"never" "auto" defers the approval auto-popup while another client owns the approvals surface; "never" always shows it
+
 --- Data passed to the on_create_session_response hook
 --- @class tend.UserConfig.CreateSessionResponseData
 --- @field session_id? string Convenience field; equals response.sessionId when response is non-nil, nil if creation failed
@@ -255,6 +259,7 @@
 --- @class (partial) tend.PartialUserConfig.ToolCalls.Title: tend.UserConfig.ToolCalls.Title
 --- @class (partial) tend.PartialUserConfig.Settings: tend.UserConfig.Settings
 --- @class (partial) tend.PartialUserConfig.Collab.Keymaps: tend.UserConfig.Collab.Keymaps
+--- @class (partial) tend.PartialUserConfig.Ui: tend.UserConfig.Ui
 
 --- Collab partial with nested type overrides
 --- @class (partial) tend.PartialUserConfig.Collab: tend.UserConfig.Collab
@@ -297,6 +302,7 @@
 --- @field tool_calls? tend.PartialUserConfig.ToolCalls
 --- @field settings? tend.PartialUserConfig.Settings
 --- @field collab? tend.PartialUserConfig.Collab
+--- @field ui? tend.PartialUserConfig.Ui
 
 --- @class tend.UserConfig
 --- @field debug boolean Enable printing debug messages which can be read via `:messages`
@@ -320,6 +326,7 @@
 --- @field settings tend.UserConfig.Settings
 --- @field daemon tend.UserConfig.Daemon
 --- @field collab tend.UserConfig.Collab
+--- @field ui tend.UserConfig.Ui
 local ConfigDefault = {
     debug = false,
 
@@ -528,6 +535,10 @@ local ConfigDefault = {
             roster = "<localLeader>ds",
             toggle_mode = "<localLeader>dm",
         },
+    },
+
+    ui = {
+        external_surfaces = "auto",
     },
 }
 

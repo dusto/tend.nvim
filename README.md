@@ -60,6 +60,14 @@ protocol log). Attach editor context to the next turn with `:TendAddSelection`
 (ranged), `:TendAddFile`, `:TendAddDiagnostics`, and stop a turn with
 `:TendStop`.
 
+**Other tend clients.** If another client (for example a terminal panel) owns
+the daemon's `approvals` surface, tend.nvim defers its automatic approval popup
+to it and resumes automatically if that client goes away; `:TendApprove` always
+opens the float manually. Disable the coordination with
+`require("tend").setup({ ui = { external_surfaces = "never" } })` (default
+`"auto"`). Without any other client, nothing changes. See
+`:help tend-config-ui`.
+
 ## Keymaps
 
 Inside Tend's own windows (chat, prompt, approvals) keymaps are set

@@ -16,6 +16,7 @@ local EditorService = require("tend.daemon.editor_service")
 local FileService = require("tend.daemon.file_service")
 local LspService = require("tend.daemon.lsp_service")
 local ProtocolLog = require("tend.daemon.protocol_log")
+local SurfaceTracker = require("tend.daemon.surface_tracker")
 local StreamSubscriber = require("tend.rpc.stream_subscriber")
 local Versions = require("tend.daemon.versions")
 local rpc = require("tend.rpc.client")
@@ -25,6 +26,13 @@ local M = {}
 -- Wire method names, matching the daemon contract.
 M.METHOD_HELLO = "daemon.hello"
 M.METHOD_REGISTER = "client.register"
+
+-- JSON-RPC "invalid params": what a schema-validating daemon answers when
+-- client.register carries a field it does not know.
+M.ERR_INVALID_PARAMS = -32602
+
+-- First plugin_to_daemon version whose client.register accepts `surfaces`.
+M.SURFACES_MIN_VERSION = "0.32.0"
 
 -- Synthetic client-side error code for a request issued while disconnected.
 M.ERR_NOT_CONNECTED = -32001
@@ -38,6 +46,8 @@ M.ERR_NOT_CONNECTED = -32001
 --- @field lsp tend.daemon.LspService Serves editor.* LSP reverse requests.
 --- @field files tend.daemon.FileService Serves editor.read_buffer/write_buffer.
 --- @field log tend.daemon.ProtocolLog plugin<->daemon wire activity for :TendEvents
+--- @field surfaces tend.daemon.SurfaceTracker External surface ownership (reset on disconnect).
+--- @field private external_surfaces_mode fun(): tend.daemon.ExternalSurfacesMode
 --- @field private client_id string
 --- @field private role string
 --- @field private prompt_capable boolean
@@ -74,13 +84,25 @@ M.Connection = Connection
 --- @field lsp? tend.daemon.LspService Serves editor.* LSP reverse requests.
 --- @field files? tend.daemon.FileService Serves editor.read_buffer/write_buffer.
 --- @field protocol_log? tend.daemon.ProtocolLog Records wire activity.
+--- @field external_surfaces? fun(): string|nil Live ui.external_surfaces value; defaults to the plugin config.
 
 --- @param opts? tend.daemon.ConnectionOpts
 --- @return tend.daemon.Connection
 function Connection.new(opts)
     opts = opts or {}
-    return setmetatable({
-        client_id = opts.client_id or ("nvim-" .. vim.fn.getpid()),
+    local client_id = opts.client_id or ("nvim-" .. vim.fn.getpid())
+    local surfaces = SurfaceTracker.SurfaceTracker.new(client_id)
+    local get_mode = opts.external_surfaces
+        or function()
+            return require("tend.config").ui.external_surfaces
+        end
+    local function mode()
+        return (SurfaceTracker.resolve_mode(get_mode()))
+    end
+    local self = setmetatable({
+        client_id = client_id,
+        surfaces = surfaces,
+        external_surfaces_mode = mode,
         role = opts.role or "editor",
         prompt_capable = opts.prompt_capable ~= false,
         socket_path = opts.socket_path,
@@ -96,7 +118,12 @@ function Connection.new(opts)
         end,
         on_status = opts.on_status or function() end,
         subscriber = opts.subscriber or StreamSubscriber.StreamSubscriber.new(),
-        approvals = opts.approvals or ApprovalManager.Manager.new(),
+        approvals = opts.approvals or ApprovalManager.Manager.new({
+            suppress_auto_show = function()
+                return mode() == "auto"
+                    and surfaces:has_external_owner("approvals")
+            end,
+        }),
         editor = opts.editor or EditorService.EditorService.new(),
         lsp = opts.lsp or LspService.LspService.new(),
         files = opts.files or FileService.FileService.new(),
@@ -107,6 +134,7 @@ function Connection.new(opts)
         retry_pending = false,
         waiters = {},
     }, Connection)
+    return self
 end
 
 --- Begin connecting (idempotent); safe to call while already connected.
@@ -185,6 +213,31 @@ function Connection:when_connected(cb)
     table.insert(self.waiters, cb)
 end
 
+--- Apply a workspace-stream event. A live `client_surfaces_updated` snapshot
+--- replaces ownership; when it drops the last external approvals owner (and
+--- ui.external_surfaces is "auto") the approval manager falls back to its
+--- native popup. Replayed history is ignored — the client.register snapshot is
+--- newer than anything the subscription replays. Other types are ignored.
+--- @param event table daemon event envelope
+--- @param meta? { replayed?: boolean } delivery info from the stream subscriber
+function Connection:handle_event(event, meta)
+    if event.type ~= SurfaceTracker.EVENT_SURFACES_UPDATED then
+        return
+    end
+    if meta and meta.replayed then
+        return
+    end
+    local was = self.surfaces:has_external_owner("approvals")
+    self.surfaces:apply(event.payload)
+    if
+        was
+        and not self.surfaces:has_external_owner("approvals")
+        and self.external_surfaces_mode() == "auto"
+    then
+        self.approvals:external_owner_released()
+    end
+end
+
 --- @private
 --- @param status tend.daemon.Status
 function Connection:set_state(status)
@@ -244,28 +297,57 @@ function Connection:handshake(client)
             versions = hello.versions,
             daemon_epoch = hello.daemon_epoch,
         }
-        client:request(M.METHOD_REGISTER, {
-            client_id = self.client_id,
-            role = self.role,
-            prompt_capable = self.prompt_capable,
-        }, function(rerr)
-            if rerr then
-                self:handshake_failed(client, "register", rerr)
+        self:register(client, hello)
+    end)
+end
+
+--- @private
+--- client.register, advertising surfaces only to daemons that know the field
+--- (plugin_to_daemon >= SURFACES_MIN_VERSION). A schema-validating daemon that
+--- rejects it anyway (-32602) gets one retry without it.
+--- @param client tend.rpc.Client
+--- @param hello table daemon.hello result
+--- @param without_surfaces? boolean
+function Connection:register(client, hello, without_surfaces)
+    local send_surfaces = not without_surfaces
+        and Versions.supports(
+            hello.versions,
+            "plugin_to_daemon",
+            M.SURFACES_MIN_VERSION
+        )
+    --- @type table
+    local params = {
+        client_id = self.client_id,
+        role = self.role,
+        prompt_capable = self.prompt_capable,
+    }
+    if send_surfaces then
+        params.surfaces = SurfaceTracker.NATIVE_SURFACES
+    end
+    client:request(M.METHOD_REGISTER, params, function(rerr, rresult)
+        if rerr then
+            if send_surfaces and rerr.code == M.ERR_INVALID_PARAMS then
+                self:register(client, hello, true)
                 return
             end
-            self.client = client
-            self.subscriber:bootstrap(client, hello.daemon_epoch)
-            self.approvals:bootstrap(client)
-            self.editor:bootstrap(client)
-            self.lsp:bootstrap(client)
-            self.files:bootstrap(client)
-            self:set_state("connected")
-            local waiters = self.waiters
-            self.waiters = {}
-            for _, waiter in ipairs(waiters) do
-                pcall(waiter)
-            end
-        end)
+            self:handshake_failed(client, "register", rerr)
+            return
+        end
+        self.client = client
+        -- Seed before the approval bootstrap so its sync sees the owners.
+        self.surfaces:reset()
+        self.surfaces:apply(rresult)
+        self.subscriber:bootstrap(client, hello.daemon_epoch)
+        self.approvals:bootstrap(client)
+        self.editor:bootstrap(client)
+        self.lsp:bootstrap(client)
+        self.files:bootstrap(client)
+        self:set_state("connected")
+        local waiters = self.waiters
+        self.waiters = {}
+        for _, waiter in ipairs(waiters) do
+            pcall(waiter)
+        end
     end)
 end
 
@@ -289,6 +371,8 @@ function Connection:handle_disconnect()
         return
     end
     self.client = nil
+    -- Fail safe: with no daemon, nothing external owns anything.
+    self.surfaces:reset()
     self.subscriber:disconnected()
     self.approvals:disconnected()
     self:set_state("disconnected")

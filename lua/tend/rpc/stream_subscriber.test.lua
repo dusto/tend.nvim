@@ -427,3 +427,27 @@ describe("tend.rpc.stream_subscriber untrack", function()
         assert.equal(count, 0)
     end)
 end)
+
+describe("tend.rpc.stream_subscriber replay marking", function()
+    it("flags pushes at or below the subscribe tail as replayed", function()
+        local sub = StreamSubscriber.new()
+        local flags = {}
+        sub:track({
+            workspace_id = "ws",
+            stream_id = "workspace:ws",
+            on_event = function(event, meta)
+                flags[event.seq] = meta.replayed
+            end,
+        })
+        local c = fake_client()
+        sub:bootstrap(c, "e1")
+        -- Replay arrives before the subscribe reply names the tail.
+        c:push(ev("workspace:ws", 1))
+        c:last_subscribe().cb(nil, { tail = 2 })
+        c:push(ev("workspace:ws", 2))
+        c:push(ev("workspace:ws", 3))
+        assert.is_true(flags[1])
+        assert.is_true(flags[2])
+        assert.is_false(flags[3])
+    end)
+end)

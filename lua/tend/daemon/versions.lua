@@ -76,6 +76,22 @@ local function at_least(h, r)
     return true
 end
 
+--- Whether the daemon's `set` version is at least `min` (same major). An
+--- unreported or unparseable version is unknown, which counts as supported:
+--- the caller falls back on the daemon's own rejection.
+--- @param have table<string, string>|nil
+--- @param set string
+--- @param min string
+--- @return boolean
+function M.supports(have, set, min)
+    local h = type(have) == "table" and parse_version(have[set]) or nil
+    local r = parse_version(min)
+    if not h or not r then
+        return true
+    end
+    return at_least(h, r)
+end
+
 --- Whether the daemon's reported versions satisfy every pinned set. Returns
 --- false with a descriptive reason on the first incompatible (or malformed)
 --- set, mirroring api.Versions.Satisfies.

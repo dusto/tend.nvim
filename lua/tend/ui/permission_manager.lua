@@ -388,7 +388,7 @@ function PermissionManager:_cycle_focus(direction)
     self:_set_focus(target_id)
 end
 
---- See ADR 0003. Row-gated `expr=true` keymaps with `vim.schedule` defer
+--- See N-0003 R4. Row-gated `expr=true` keymaps with `vim.schedule` defer
 --- (expr-keymaps run inside textlock).
 --- @param pending tend.ui.PermissionManager.PermissionRequest
 --- @protected

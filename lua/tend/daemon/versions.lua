@@ -27,7 +27,8 @@ M.REQUIRED = {
     -- plugin also serves the editor LSP surface (editor.current_buffer +
     -- diagnostics/symbols/definition/references/hover at 0.4.0, code_actions at
     -- 0.5.0) and the file-mutation surface (editor.read_buffer/write_buffer,
-    -- foundational — at or below 0.2.0), but those are reactive: an older daemon
+    -- foundational — at or below 0.2.0; editor.patch_buffer, anchor + range
+    -- modes, at 0.6.0), but those are reactive: an older daemon
     -- simply never calls them, so the required minimum stays 0.2.0 rather than
     -- rejecting a daemon that is otherwise fine for diff/open.
     daemon_to_editor = "0.2.0",

@@ -485,6 +485,84 @@ describe("tend.daemon.file_provider", function()
                 vim.api.nvim_win_set_buf(win, prev)
                 assert.same({ 1, 0 }, cursor)
             end)
+
+            describe("insert-mode guard", function()
+                --- Show buf in the current window with the cursor on 0-indexed
+                --- row and pretend Neovim is in `mode`; returns the restorer.
+                --- @param buf integer
+                --- @param row integer
+                --- @param mode string
+                --- @return fun() restore
+                local function typing_at(buf, row, mode)
+                    local win = vim.api.nvim_get_current_win()
+                    local prev = vim.api.nvim_win_get_buf(win)
+                    vim.api.nvim_win_set_buf(win, buf)
+                    vim.api.nvim_win_set_cursor(win, { row + 1, 0 })
+                    local mode_stub = require("tests.helpers.spy").stub(
+                        vim.api,
+                        "nvim_get_mode"
+                    )
+                    mode_stub:returns({ mode = mode, blocking = false })
+                    table.insert(spies, mode_stub)
+                    return function()
+                        mode_stub:revert()
+                        vim.api.nvim_win_set_buf(win, prev)
+                    end
+                end
+
+                it(
+                    "refuses with ErrConflict while the user types inside the section",
+                    function()
+                        local prov = FileProviderMod.FileProvider.new()
+                        local buf, uri = make_file_buffer({ "a", "b", "c" })
+                        prov.anchors:set(buf, "s1", 1, 2)
+                        local restore = typing_at(buf, 1, "i")
+                        local res, err = prov:patch_buffer({
+                            uri = uri,
+                            anchor_id = "s1",
+                            new_text = "X",
+                        })
+                        restore()
+                        assert.is_nil(res)
+                        assert_conflict(err, uri)
+                        assert.same({ "a", "b", "c" }, lines_of(buf))
+                    end
+                )
+
+                it(
+                    "patches while the user types outside the section",
+                    function()
+                        local prov = FileProviderMod.FileProvider.new()
+                        local buf, uri = make_file_buffer({ "a", "b", "c" })
+                        prov.anchors:set(buf, "s1", 1, 2)
+                        local restore = typing_at(buf, 0, "i")
+                        local res, err = prov:patch_buffer({
+                            uri = uri,
+                            anchor_id = "s1",
+                            new_text = "X",
+                        })
+                        restore()
+                        assert.is_nil(err)
+                        assert.is_not_nil(res)
+                        assert.same({ "a", "X", "c" }, lines_of(buf))
+                    end
+                )
+
+                it("patches inside the section from normal mode", function()
+                    local prov = FileProviderMod.FileProvider.new()
+                    local buf, uri = make_file_buffer({ "a", "b", "c" })
+                    prov.anchors:set(buf, "s1", 1, 2)
+                    local restore = typing_at(buf, 1, "n")
+                    local _, err = prov:patch_buffer({
+                        uri = uri,
+                        anchor_id = "s1",
+                        new_text = "X",
+                    })
+                    restore()
+                    assert.is_nil(err)
+                    assert.same({ "a", "X", "c" }, lines_of(buf))
+                end)
+            end)
         end)
 
         describe("edits mode", function()

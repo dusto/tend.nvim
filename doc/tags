@@ -4,7 +4,13 @@
 :TendApprove	tend.txt	/*:TendApprove*
 :TendChat	tend.txt	/*:TendChat*
 :TendClaim	tend.txt	/*:TendClaim*
+:TendCollab	tend.txt	/*:TendCollab*
+:TendCollabMode	tend.txt	/*:TendCollabMode*
+:TendCollabRoster	tend.txt	/*:TendCollabRoster*
+:TendCollabRun	tend.txt	/*:TendCollabRun*
+:TendCollabRunAll	tend.txt	/*:TendCollabRunAll*
 :TendConnect	tend.txt	/*:TendConnect*
+:TendDelegate	tend.txt	/*:TendDelegate*
 :TendDiff	tend.txt	/*:TendDiff*
 :TendEvents	tend.txt	/*:TendEvents*
 :TendMemory	tend.txt	/*:TendMemory*
@@ -25,6 +31,8 @@ next	tend.txt	/*next*
 tend-auto-scroll	tend.txt	/*tend-auto-scroll*
 tend-blink-cmp	tend.txt	/*tend-blink-cmp*
 tend-chat-icons	tend.txt	/*tend-chat-icons*
+tend-collab	tend.txt	/*tend-collab*
+tend-config-collab	tend.txt	/*tend-config-collab*
 tend-config-daemon	tend.txt	/*tend-config-daemon*
 tend-config-diff-preview	tend.txt	/*tend-config-diff-preview*
 tend-config-diff-review	tend.txt	/*tend-config-diff-review*

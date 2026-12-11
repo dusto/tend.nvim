@@ -46,6 +46,26 @@ local function invalid_params(message)
     return { code = rpc.ERR_INVALID_PARAMS, message = message }
 end
 
+--- Whether the user is in Insert/Replace mode in `bufnr` (current window) with
+--- the cursor on one of the section's rows [start_line, end_line) — or, for an
+--- empty section (start == end), on its slot row start_line.
+--- @param bufnr integer
+--- @param start_line integer
+--- @param end_line integer
+--- @return boolean typing
+function M.typing_in(bufnr, start_line, end_line)
+    local mode = vim.api.nvim_get_mode().mode
+    local first = mode:sub(1, 1)
+    if first ~= "i" and first ~= "R" then
+        return false
+    end
+    if vim.api.nvim_get_current_buf() ~= bufnr then
+        return false
+    end
+    local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+    return row >= start_line and row <= math.max(end_line - 1, start_line)
+end
+
 --- @class tend.daemon.FileProvider
 --- @field anchors tend.daemon.AnchorStore section anchors (shared with collab mode)
 local FileProvider = {}
@@ -159,6 +179,14 @@ end
 --- outside it in place; the anchor is then re-placed (same extmark id) over the
 --- new span so the caller can chain the next patch on the returned
 --- section_hash. See `tend.daemon.anchor_store` for the undo/redo limit.
+---
+--- Insert-mode guard: while the user is typing (Insert/Replace mode) with the
+--- cursor inside the section, the patch is refused as ErrConflict instead of
+--- splicing lines under the cursor — that would move text mid-keystroke and
+--- fold the agent's replacement into the user's insert undo block. The daemon
+--- treats the conflict as "the section changed under the agent" and stages the
+--- write as a proposal (collab direct mode), so no work is lost and the user
+--- accepts it once they leave Insert mode.
 --- @private
 --- @param bufnr integer
 --- @param buf_uri string
@@ -169,6 +197,10 @@ function FileProvider:_patch_anchor(bufnr, buf_uri, params)
     local live = self.anchors:get(bufnr, params.anchor_id)
     if live == nil then
         return nil, conflict("patch_buffer: unknown anchor", buf_uri)
+    end
+    if M.typing_in(bufnr, live.start_line, live.end_line) then
+        return nil,
+            conflict("patch_buffer: user is typing in the section", buf_uri)
     end
     if
         non_empty_string(params.base_section_hash)

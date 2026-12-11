@@ -21,4 +21,29 @@ describe("tend.theme", function()
             assert.equal("", Theme.get_language_from_path("Makefile"))
         end)
     end)
+
+    describe("collab highlight groups", function()
+        it("defines the collab overlay groups on setup", function()
+            local names = {
+                Theme.HL_GROUPS.COLLAB_WORKING,
+                Theme.HL_GROUPS.COLLAB_STAGED,
+                Theme.HL_GROUPS.COLLAB_DIRECT,
+                Theme.HL_GROUPS.COLLAB_COMMENT,
+                Theme.HL_GROUPS.COLLAB_SIGN,
+            }
+            assert.same({
+                "TendCollabWorking",
+                "TendCollabStaged",
+                "TendCollabDirect",
+                "TendCollabComment",
+                "TendCollabSign",
+            }, names)
+            Theme.setup()
+            for _, name in ipairs(names) do
+                assert.is_true(
+                    vim.tbl_count(vim.api.nvim_get_hl(0, { name = name })) > 0
+                )
+            end
+        end)
+    end)
 end)

@@ -63,6 +63,25 @@
 
 --- @alias tend.UserConfig.KeymapValue string | string[] | (string | tend.UserConfig.KeymapEntry)[]
 
+--- Buffer-local keymaps installed on a buffer while collab mode is on.
+--- @class tend.UserConfig.Collab.Keymaps
+--- @field delegate tend.UserConfig.KeymapValue Insert or wrap (visual) an @tend directive
+--- @field run tend.UserConfig.KeymapValue Dispatch the directive under the cursor
+--- @field run_all tend.UserConfig.KeymapValue Dispatch every changed directive
+--- @field accept tend.UserConfig.KeymapValue Accept the proposal under the cursor
+--- @field reject tend.UserConfig.KeymapValue Reject the proposal under the cursor
+--- @field diff tend.UserConfig.KeymapValue Diff the proposal under the cursor
+--- @field next_section tend.UserConfig.KeymapValue Jump to the next section needing attention
+--- @field prev_section tend.UserConfig.KeymapValue Jump to the previous section needing attention
+--- @field roster tend.UserConfig.KeymapValue Open the multi-agent roster float
+--- @field toggle_mode tend.UserConfig.KeymapValue Cycle the apply mode (staged/direct/gated)
+
+--- Document-first collaborative editing (:TendCollab)
+--- @class tend.UserConfig.Collab
+--- @field apply_mode "staged"|"direct"|"gated" Default apply mode for :TendCollab
+--- @field trigger_mode "manual"|"on_save" When directives are dispatched (on_save runs changed directives on :write)
+--- @field keymaps tend.UserConfig.Collab.Keymaps
+
 --- @class tend.UserConfig.Keymaps.Permission
 --- @field cycle_next tend.UserConfig.KeymapValue Focus next pending permission block
 --- @field cycle_prev tend.UserConfig.KeymapValue Focus previous pending permission block
@@ -235,6 +254,11 @@
 --- @class (partial) tend.PartialUserConfig.Folding.ToolCalls: tend.UserConfig.Folding.ToolCalls
 --- @class (partial) tend.PartialUserConfig.ToolCalls.Title: tend.UserConfig.ToolCalls.Title
 --- @class (partial) tend.PartialUserConfig.Settings: tend.UserConfig.Settings
+--- @class (partial) tend.PartialUserConfig.Collab.Keymaps: tend.UserConfig.Collab.Keymaps
+
+--- Collab partial with nested type overrides
+--- @class (partial) tend.PartialUserConfig.Collab: tend.UserConfig.Collab
+--- @field keymaps? tend.PartialUserConfig.Collab.Keymaps
 
 --- Windows partial with nested type overrides
 --- @class (partial) tend.PartialUserConfig.Windows: tend.UserConfig.Windows
@@ -272,6 +296,7 @@
 --- @field folding? tend.PartialUserConfig.Folding
 --- @field tool_calls? tend.PartialUserConfig.ToolCalls
 --- @field settings? tend.PartialUserConfig.Settings
+--- @field collab? tend.PartialUserConfig.Collab
 
 --- @class tend.UserConfig
 --- @field debug boolean Enable printing debug messages which can be read via `:messages`
@@ -294,6 +319,7 @@
 --- @field headers tend.UserConfig.Headers
 --- @field settings tend.UserConfig.Settings
 --- @field daemon tend.UserConfig.Daemon
+--- @field collab tend.UserConfig.Collab
 local ConfigDefault = {
     debug = false,
 
@@ -485,6 +511,23 @@ local ConfigDefault = {
 
     daemon = {
         providers = {},
+    },
+
+    collab = {
+        apply_mode = "staged",
+        trigger_mode = "manual",
+        keymaps = {
+            delegate = "<localLeader>td",
+            run = "<localLeader>dr",
+            run_all = "<localLeader>dR",
+            accept = "ga",
+            reject = "gr",
+            diff = "gd",
+            next_section = "]a",
+            prev_section = "[a",
+            roster = "<localLeader>ds",
+            toggle_mode = "<localLeader>dm",
+        },
     },
 }
 

@@ -26,7 +26,11 @@ describe("tend.commands", function()
                 end
             end
             vim.ui.input = function(_, on_confirm)
-                on_confirm(_G.ui_input)
+                if _G.ui_inputs and #_G.ui_inputs > 0 then
+                    on_confirm(table.remove(_G.ui_inputs, 1))
+                else
+                    on_confirm(_G.ui_input)
+                end
             end
 
             -- Capture notifications.
@@ -69,6 +73,7 @@ describe("tend.commands", function()
                         table.insert(self.events, event)
                     end,
                 },
+                files = require("tend.daemon.file_service").FileService.new(),
                 log = {
                     lines = {},
                     render_lines = function(self)
@@ -285,13 +290,19 @@ describe("tend.commands", function()
             "TendApprove",
             "TendOpenChanges",
             "TendDiff",
+            "TendCollab",
+            "TendCollabMode",
+            "TendDelegate",
+            "TendCollabRun",
+            "TendCollabRunAll",
+            "TendCollabRoster",
         }) do
             assert.is_true(names[name] == true)
         end
-        -- The old verbs are gone (renamed / folded into :TendTaskPick).
+        -- The old verbs are gone (renamed / folded into :TendTaskPick;
+        -- :TendDelegate was repurposed for collab directive authoring).
         for _, gone in ipairs({
             "TendAttach",
-            "TendDelegate",
             "TendDelegateTo",
             "TendSessions",
         }) do
@@ -2187,5 +2198,187 @@ describe("tend.commands", function()
         ]])
         assert.equal(1, child.lua_get("_G.conn.approvals.syncs"))
         assert.is_not_nil(last_notice().msg:find("pending", 1, true))
+    end)
+
+    describe("collab commands", function()
+        local function setup_doc()
+            child.lua([[
+                _G.give_workspace()
+                local path = vim.fn.tempname() .. ".md"
+                local bufnr = vim.fn.bufadd(path)
+                vim.fn.bufload(bufnr)
+                vim.api.nvim_win_set_buf(0, bufnr)
+                vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
+                    "# Spec",
+                    "lead",
+                    "<!-- @tend id=sec-auth role=security provider=claude -->",
+                    "> Audit auth.",
+                    "<!-- @tend:content id=sec-auth -->",
+                    "body",
+                    "<!-- @tend:end id=sec-auth -->",
+                })
+                _G.collab_buf = bufnr
+                _G.collab_uri = require("tend.uri").from_bufnr(bufnr)
+                _G.replies["collab.open"] = {
+                    result = {
+                        uri = _G.collab_uri,
+                        stream_id = "doc:ws-1:1",
+                        apply_mode = "staged",
+                        trigger_mode = "manual",
+                        anchors = {},
+                        proposals = {},
+                        comments = {},
+                    },
+                }
+                _G.replies["collab.set_mode"] = { result = {} }
+                _G.replies["collab.sync_anchors"] = { result = { anchors = {} } }
+                _G.replies["collab.close"] = { result = { closed = true } }
+                _G.replies["agent.start"] = {
+                    result = {
+                        session_id = "ses-collab-1",
+                        stream_id = "str-collab-1",
+                        status = "idle",
+                    },
+                }
+                _G.replies["agent.prompt"] = { result = { status = "ok" } }
+            ]])
+        end
+
+        it(
+            "TendCollab toggles, switches mode, and shares FileService anchors",
+            function()
+                setup_doc()
+                child.lua([[vim.cmd("TendCollab")]])
+                local open = find_call(calls(), "collab.open")
+                assert.equal("staged", open.params.apply_mode)
+                assert.equal(
+                    2,
+                    child.lua_get(
+                        "#_G.conn.files:anchor_store():list(_G.collab_buf)"
+                    )
+                )
+
+                child.lua([[vim.cmd("TendCollab direct")]])
+                local mode_call = find_call(calls(), "collab.set_mode")
+                assert.equal("direct", mode_call.params.apply_mode)
+                assert.equal(
+                    "direct",
+                    child.lua_get("vim.b[_G.collab_buf].tend_collab_mode")
+                )
+
+                child.lua([[vim.cmd("TendCollab off")]])
+                assert.is_not_nil(find_call(calls(), "collab.close"))
+                assert.is_false(
+                    child.lua_get("_G.ctx.collab:is_open(_G.collab_buf)")
+                )
+            end
+        )
+
+        it("TendCollabMode cycles or sets apply mode", function()
+            setup_doc()
+            child.lua([[
+                vim.cmd("TendCollab")
+                vim.cmd("TendCollabMode")
+                vim.cmd("TendCollabMode gated")
+            ]])
+            local mode_calls = vim.tbl_filter(function(c)
+                return c.method == "collab.set_mode"
+            end, calls())
+            assert.equal(2, #mode_calls)
+            assert.equal("direct", mode_calls[1].params.apply_mode)
+            assert.equal("gated", mode_calls[2].params.apply_mode)
+        end)
+
+        it(
+            "TendDelegate wraps a range in a fenced directive and syncs",
+            function()
+                setup_doc()
+                child.lua([[
+                vim.cmd("TendCollab")
+                _G.ui_inputs = { "editor", "Tighten intro" }
+                vim.cmd("2,2TendDelegate")
+            ]])
+                local lines = child.lua_get(
+                    "vim.api.nvim_buf_get_lines(_G.collab_buf, 1, 6, false)"
+                )
+                assert.same({
+                    "<!-- @tend id=sec-editor role=editor provider=codex -->",
+                    "> Tighten intro",
+                    "<!-- @tend:content id=sec-editor -->",
+                    "lead",
+                    "<!-- @tend:end id=sec-editor -->",
+                }, lines)
+                assert.is_not_nil(find_call(calls(), "collab.sync_anchors"))
+            end
+        )
+
+        it("TendCollabRun and TendCollabRunAll dispatch directives", function()
+            setup_doc()
+            child.lua([[
+                vim.cmd("TendCollab")
+                vim.api.nvim_win_set_cursor(0, { 6, 0 })
+                vim.cmd("TendCollabRun")
+                vim.cmd("TendCollabRunAll!")
+            ]])
+            local starts = vim.tbl_filter(function(c)
+                return c.method == "agent.start"
+            end, calls())
+            local prompts = vim.tbl_filter(function(c)
+                return c.method == "agent.prompt"
+            end, calls())
+            assert.equal(1, #starts)
+            assert.equal("claude", starts[1].params.provider_id)
+            assert.equal(2, #prompts)
+            assert.equal("ses-collab-1", prompts[1].params.session_id)
+        end)
+
+        it(
+            "TendCollabRoster opens the roster float and dispose cleans up",
+            function()
+                setup_doc()
+                child.lua([[
+                vim.cmd("TendCollab")
+                vim.cmd("TendCollabRoster")
+            ]])
+                local ft = child.lua_get(
+                    "vim.bo[vim.api.nvim_get_current_buf()].filetype"
+                )
+                assert.equal("tend-collab-roster", ft)
+
+                child.lua([[_G.ctx:dispose()]])
+                assert.is_false(
+                    child.lua_get("_G.ctx.collab:is_open(_G.collab_buf)")
+                )
+                assert.equal(
+                    0,
+                    child.lua_get(
+                        "#_G.conn.files:anchor_store():list(_G.collab_buf)"
+                    )
+                )
+                local closes = vim.tbl_filter(function(c)
+                    return c.method == "collab.close"
+                end, calls())
+                assert.equal(0, #closes)
+            end
+        )
+
+        it(
+            "starts directive sessions in the document's captured workspace even after switching workspace",
+            function()
+                setup_doc()
+                child.lua([[
+                    vim.cmd("TendCollab")
+                    _G.ctx.workspace = {
+                        workspace_id = "ws-other",
+                        worktree_root = "/other-repo",
+                    }
+                    vim.api.nvim_win_set_cursor(0, { 6, 0 })
+                    vim.cmd("TendCollabRun")
+                ]])
+                local start = find_call(calls(), "agent.start")
+                assert.equal("ws-1", start.params.workspace_id)
+                assert.equal("/repo", start.params.worktree_root)
+            end
+        )
     end)
 end)

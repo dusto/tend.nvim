@@ -53,10 +53,12 @@ driven by them; `:help tend-daemon` has the full reference.
 
 Other surfaces: `:TendSessionAttach` (switch focused session),
 `:TendSessionInfo` (live token/context usage), `:TendSessionRename`,
-`:TendProvider` / `:TendPersona`, `:TendMemory` / `:TendMemoryWrite`, and
-`:TendEvents` (the plugin↔daemon protocol log). Attach editor context to the
-next turn with `:TendAddSelection` (ranged), `:TendAddFile`,
-`:TendAddDiagnostics`, and stop a turn with `:TendStop`.
+`:TendProvider` / `:TendPersona`, `:TendMemory` / `:TendMemoryWrite`,
+`:TendCollab` / `:TendDelegate` / `:TendCollabRun` / `:TendCollabRoster`
+(document-first collaborative editing), and `:TendEvents` (the plugin↔daemon
+protocol log). Attach editor context to the next turn with `:TendAddSelection`
+(ranged), `:TendAddFile`, `:TendAddDiagnostics`, and stop a turn with
+`:TendStop`.
 
 ## Keymaps
 
@@ -92,6 +94,25 @@ there is nothing to install or configure in the plugin; the buffer edits and
 approval floats you already see are how those tools surface. See
 `:help tend-mcp-editor-tools` and the [`tend`](https://github.com/dusto/tend)
 repo.
+
+## Customization (Ricing)
+
+Override any highlight group before or after `setup()` with `vim.api.nvim_set_hl`
+(existing definitions are preserved on load; see `:help tend-highlight-groups`
+for the full list):
+
+```lua
+vim.api.nvim_set_hl(0, "TendCollabWorking", { fg = "#61afef", italic = true })
+vim.api.nvim_set_hl(0, "TendCollabStaged", { fg = "#e5c07b", bold = true })
+```
+
+| Highlight Group | Purpose | Default |
+| --- | --- | --- |
+| `TendCollabWorking` | Active collab agent status banner | `fg=#61afef italic` |
+| `TendCollabStaged` | Staged proposal preview & mode header | `fg=#e5c07b bold` |
+| `TendCollabDirect` | Brief attribution flash on direct apply | `bg=#155729` |
+| `TendCollabComment` | Inline collab review comments | links to `DiagnosticVirtualTextInfo` |
+| `TendCollabSign` | Gutter sign for collab review comments | links to `DiagnosticSignInfo` |
 
 ## Credits
 

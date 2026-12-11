@@ -11,7 +11,9 @@
 --- manager, so a delegated agent's output and its approval prompts stay in
 --- sync. :TendOpenChanges/:TendDiff drive the daemon's diff-review surface
 --- (file.diff) and the local diff renderer.
+local AnchorStore = require("tend.daemon.anchor_store")
 local ChatView = require("tend.transcript.chat_view")
+local CollabManager = require("tend.collab.manager")
 local TurnInspector = require("tend.transcript.turn_inspector")
 local TurnInspectorView = require("tend.ui.turn_inspector_view")
 local ChatWidget = require("tend.ui.chat_widget")
@@ -116,6 +118,7 @@ local M = {}
 --- @field private widget_factory tend.commands.WidgetFactory
 --- @field private task_form { open: fun(opts: tend.ui.TaskForm.Opts) } task authoring form (injectable)
 --- @field private memory_form { open: fun(opts: tend.ui.MemoryForm.Opts) } memory note form (injectable)
+--- @field collab tend.collab.Manager document-first collaborative editing controller
 local Context = {}
 Context.__index = Context
 M.Context = Context
@@ -150,9 +153,23 @@ end
 --- @return tend.commands.Context
 function M.setup(opts)
     opts = opts or {}
-    local self = setmetatable({
-        conn = opts.connection
-            or Connection.Connection.new({ socket_path = opts.socket }),
+    --- @type tend.commands.Context
+    local self
+    self = setmetatable({
+        -- Forward connection drops/reconnects so collab recovers wedged
+        -- syncs and open/close queues.
+        conn = opts.connection or Connection.Connection.new({
+            socket_path = opts.socket,
+            on_status = function(status)
+                if self and self.collab then
+                    if status == "disconnected" then
+                        self.collab:on_disconnect()
+                    elseif status == "connected" then
+                        self.collab:on_reconnect()
+                    end
+                end
+            end,
+        }),
         providers = opts.providers or {},
         assignee = opts.assignee or vim.env.USER or "tend",
         persona_dirs = opts.persona_dirs or Discovery.default_user_dirs(),
@@ -183,6 +200,7 @@ function M.setup(opts)
                 )
             end,
     }, Context)
+    self:init_collab()
     if current then
         current:dispose()
     end
@@ -233,10 +251,61 @@ function Context:call(method, params, cb)
     end)
 end
 
+--- Build the buffer-scoped collab controller wired to this connection's
+--- request channel, subscriber, and FileService anchor store.
+function Context:init_collab()
+    self.collab = CollabManager.Manager.new({
+        request = function(method, params, cb)
+            self.conn:request(method, params, cb)
+        end,
+        subscriber = self.conn.subscriber,
+        anchors = (self.conn.files and self.conn.files:anchor_store())
+            or AnchorStore.AnchorStore.new(),
+        workspace = function()
+            return self.workspace
+        end,
+        start_session = function(provider, cb, ws)
+            local target_ws = ws or self.workspace
+            if not target_ws then
+                cb(nil)
+                return
+            end
+            self.conn:request("agent.start", {
+                provider_id = provider,
+                workspace_id = target_ws.workspace_id,
+                worktree_root = target_ws.worktree_root,
+            }, function(err, started)
+                if err then
+                    Logger.notify(
+                        "tend: agent.start failed: " .. err.message,
+                        vim.log.levels.ERROR
+                    )
+                    cb(nil)
+                    return
+                end
+                local session = self:track_session({
+                    session_id = started.session_id,
+                    stream_id = started.stream_id,
+                    workspace_id = target_ws.workspace_id,
+                    provider_id = provider,
+                })
+                cb(session.session_id)
+            end)
+        end,
+        default_provider = function()
+            return self.provider_id or self.providers[1]
+        end,
+        show_diff = DiffReview.show_snapshots,
+    })
+end
+
 --- Release the context's connection: stop reconnecting and close the socket.
 --- Called by setup() when replacing the context, so the old connection cannot
 --- keep its client identity registered alongside the new one.
 function Context:dispose()
+    if self.collab then
+        self.collab:dispose()
+    end
     if self.workspace_stream_id then
         self.conn.subscriber:untrack(self.workspace_stream_id)
         self.workspace_stream_id = nil
@@ -838,6 +907,57 @@ function Context:register_commands()
     end, {
         desc = "Write a workspace memory note (a selection prefills the body)",
         range = true,
+    })
+
+    vim.api.nvim_create_user_command("TendCollab", function(cmd)
+        self:collab_toggle(cmd.args ~= "" and cmd.args or nil)
+    end, {
+        desc = "Toggle or configure document-first collab mode on the current buffer",
+        nargs = "?",
+        complete = function()
+            return { "staged", "direct", "gated", "off" }
+        end,
+    })
+
+    vim.api.nvim_create_user_command("TendCollabMode", function(cmd)
+        self:collab_mode(cmd.args ~= "" and cmd.args or nil)
+    end, {
+        desc = "Cycle or set the collab apply mode (staged/direct/gated)",
+        nargs = "?",
+        complete = function()
+            return { "staged", "direct", "gated" }
+        end,
+    })
+
+    vim.api.nvim_create_user_command("TendDelegate", function(cmd)
+        if cmd.range > 0 then
+            self:collab_delegate(cmd.line1, cmd.line2)
+        else
+            self:collab_delegate(nil, nil)
+        end
+    end, {
+        desc = "Insert or wrap a range in an @tend collaborative directive",
+        range = true,
+    })
+
+    vim.api.nvim_create_user_command("TendCollabRun", function(cmd)
+        self:collab_run(false, cmd.bang)
+    end, {
+        desc = "Dispatch the @tend directive under the cursor (! forces re-run)",
+        bang = true,
+    })
+
+    vim.api.nvim_create_user_command("TendCollabRunAll", function(cmd)
+        self:collab_run(true, cmd.bang)
+    end, {
+        desc = "Dispatch all changed @tend directives (! forces all)",
+        bang = true,
+    })
+
+    vim.api.nvim_create_user_command("TendCollabRoster", function()
+        self:collab_roster()
+    end, {
+        desc = "Open the multi-agent collab roster for the current buffer",
     })
 end
 
@@ -1554,6 +1674,14 @@ function Context:apply_session_updates(session, event)
         if self.active == session.session_id then
             self:render_session_header(session)
         end
+    elseif
+        event.type == "session_stopped"
+        or event.type == "session_closed"
+        or event.type == "agent_stopped"
+    then
+        if self.collab then
+            self.collab:invalidate_session(session.session_id)
+        end
     end
 end
 
@@ -2022,6 +2150,9 @@ end
 --- @param session tend.commands.Session
 function Context:disconnect_session(session)
     self.conn.subscriber:untrack(session.stream_id)
+    if self.collab then
+        self.collab:invalidate_session(session.session_id)
+    end
     self.sessions[session.session_id] = nil
     if self.active == session.session_id then
         self.active = nil
@@ -2175,6 +2306,57 @@ function Context:approve()
             info("tend: no pending approvals")
         end
     end)
+end
+
+--- Toggle, enable, switch mode, or disable collab mode on the current buffer.
+--- @param arg string|nil "staged" | "direct" | "gated" | "off" | nil
+function Context:collab_toggle(arg)
+    local bufnr = vim.api.nvim_get_current_buf()
+    if arg == "off" then
+        self.collab:close(bufnr)
+        return
+    end
+    if arg == nil or arg == "" then
+        if self.collab:is_open(bufnr) then
+            self.collab:close(bufnr)
+        else
+            self.collab:open(bufnr)
+        end
+        return
+    end
+    if self.collab:is_open(bufnr) then
+        self.collab:toggle_mode(bufnr, arg)
+    else
+        self.collab:open(bufnr, { apply_mode = arg })
+    end
+end
+
+--- Cycle or set the collab apply mode on the current buffer.
+--- @param mode string|nil "staged" | "direct" | "gated" | nil
+function Context:collab_mode(mode)
+    self.collab:toggle_mode(vim.api.nvim_get_current_buf(), mode)
+end
+
+--- Insert a fenced `@tend` directive or wrap `line1..line2` (1-based).
+--- @param line1 integer|nil
+--- @param line2 integer|nil
+function Context:collab_delegate(line1, line2)
+    self.collab:delegate(
+        vim.api.nvim_get_current_buf(),
+        { line1 = line1, line2 = line2 }
+    )
+end
+
+--- Dispatch the directive under the cursor (or all changed directives).
+--- @param all boolean
+--- @param force boolean|nil
+function Context:collab_run(all, force)
+    self.collab:run_directive(vim.api.nvim_get_current_buf(), all, force)
+end
+
+--- Open the compact multi-agent roster float for the current buffer.
+function Context:collab_roster()
+    self.collab:open_roster(vim.api.nvim_get_current_buf())
 end
 
 return M

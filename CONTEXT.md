@@ -2,7 +2,7 @@
 
 Domain glossary for tend.nvim. Defines terms that are overloaded, ambiguous,
 or unique to this project. Not a spec. Not a design doc. Implementation
-details belong in `AGENTS.md` (rules) or `docs/adr/` (decisions).
+details belong in `AGENTS.md` (rules) or `../tend-planning/adr/` (decisions).
 
 > **Much of this glossary is historical.** The in-plugin ACP + session runtime
 > it describes — **AgentInstance**, **ACPClient**, **ACPTransport**,
@@ -104,7 +104,7 @@ Applies `PANEL_WINDOW_OPTS` via `vim.wo[winid][0]`.
 **Hidden chat float**:
 Internal floating window holding the chat buffer while **ChatWidget** is
 hidden. Preserves fold-state snapshots across hide/show. Not user-reachable.
-See ADR 0001.
+See N-0001.
 
 **BufferGuard**:
 Redirects foreign buffers out of **ChatWidget** windows, into a non-widget
@@ -153,7 +153,7 @@ _Avoid_: "tool call" when discussing rendering — use Tool Call Block.
 
 **ToolCallFold**:
 Manual fold over a **Tool Call Block**'s body, anchored by the pad lines. See
-ADR 0001.
+N-0001.
 
 **ToolCallDiff**:
 Diff extracted from a **Tool Call** and rendered inside the chat buffer's
@@ -161,7 +161,7 @@ Diff extracted from a **Tool Call** and rendered inside the chat buffer's
 
 **ToolBlockBorder**:
 `╭ │ ╰` glyphs drawn via `statuscolumn` to fence each **Tool Call Block**. See
-ADR 0002.
+N-0002.
 
 **DiffHighlighter**:
 Line and word highlighting for diffs rendered in the chat buffer.
@@ -174,7 +174,7 @@ A provider-initiated `session/request_permission` event tied to a specific
 
 **PermissionManager**:
 Per-**Tabpage** owner of pending **Permission Requests**, focus state, per-block
-keymaps. Renders buttons inside the focused **Tool Call Block**. See ADR 0003.
+keymaps. Renders buttons inside the focused **Tool Call Block**. See N-0003.
 
 ### Message chunks
 

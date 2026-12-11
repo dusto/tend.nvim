@@ -32,44 +32,47 @@ Tool Call, Diff, etc.). Do NOT pre-read. Grep it for the ambiguous keyword
 first; only Read the file if the grep matches. If no match, the term is not
 in the glossary — proceed without loading.
 
-## Architectural decisions (ADRs) — optional read
+## Architecture, ADRs & Specs
 
-`docs/adr/` stores Architecture Decision Records (ADRs). One file per subject.
-Filename convention: `NNNN-short-slug.md` (4-digit, zero-padded). "ADR 2" means
-`docs/adr/0002-*.md`.
+This repo follows the shared rules in
+`../tend-planning/agents/shared-rules.md`. Read them first; they are not repeated
+here. Keep `../tend-planning` on `main` (ADRs are append-only); read cross-repo
+contracts at the tag in `.architecture-version`.
 
-Each ADR records why a current rule exists: option taken, alternatives rejected,
-changelog of how it evolved. The full template lives in `docs/adr/README.md`
-and MUST be used verbatim for new ADRs.
+| What | Where |
+|------|-------|
+| This repo's ADRs (prefix `N`) | `../tend-planning/adr/tend-nvim/`: cite `N-NNNN Rn` |
+| Global ADRs | `../tend-planning/adr/global/`: cite `G-NNNN Rn` |
+| New ADRs | PR in `tend-planning`, **never** in this repo (G-0001 R1) |
+| Living specs | `openspec/specs/` |
+| In-flight changes | `openspec/changes/` |
+| Contracts this repo implements | `design/contracts/daemon-jsonrpc.md` (**consumer**; **provider** of `editor.*`) at `.architecture-version` |
+| Work tracking (beads) | `BEADS_DIR=../tend-planning/.beads bd ...` (label `repo:tend.nvim`) |
 
-Do NOT pre-read ADRs. Trigger to load:
+Citation format: `G-NNNN Rn` (global) or `N-NNNN Rn` (this repo). Only `accepted`
+ADRs may be cited (G-0001 R7). Verify locally with
+`../tend-planning/scripts/check-adr-refs.sh .`.
 
-- A rule in `AGENTS.md` is unclear, contested, or looks arbitrary.
-- You are about to propose rewriting a subsystem an ADR covers.
-- A reviewer asks "why didn't we do X?".
+For `CONTEXT.md`: domain glossary at repo root, devoid of implementation. Populate
+it incrementally as overloaded terms surface. Do NOT turn it into a spec,
+scratchpad, or design doc.
 
-Discovery (no prior pointer): Grep `docs/adr/` for the topic keyword. Read
-only on match. No match means no ADR exists for the topic — proceed without
-loading. Do NOT `ls` or read the whole folder.
+## Engineering & Token Discipline (Strict)
 
-Direct citation (`ADR NNNN` in a nested `AGENTS.md` or `CONTEXT.md`) is an
-implicit match, NOT an auto-load. Read the cited path only when the trigger
-above fires — rule is unclear, you are about to change that subsystem, or a
-reviewer asks why. A citation seen in passing is not a trigger.
+### 1. Code Like a Lazy Senior Dev (Minimal Diffs)
+* **Reuse before writing.** Search the repo (`rg`) for existing helpers, types, and patterns before creating new ones.
+* **No speculative abstractions.** Do not add wrappers, interfaces, feature flags, config knobs, or error handlers for hypothetical future cases. Solve only the stated problem.
+* **Touch the fewest lines possible.** Keep diffs small and local. Do not reformat, rename, or "clean up" unrelated code nearby.
+* **Delete over add.** If a requirement can be met by removing or simplifying existing code rather than adding a new branch, do that.
 
-Citation format: `ADR NNNN` (4-digit, zero-padded, no brackets, no dash).
+### 2. Context & Tool Hygiene (Zero-Bloat Reads)
+* **Read surgical slices, never whole files.** Locate targets with `rg -n` first, then read only `±30` lines around the match. Never re-read a file already in context unless you edited it.
+* **Map structure before content.** List file paths or symbol signatures before opening files.
+* **Filter noisy CLI output at the shell.** Never dump raw logs from `git`, `kubectl`, `docker`, `terraform`, builds, or test suites into context. Pipe through `rg`, `head`, `tail`, `jq`, or use quiet/summary flags (`-q`, `--short`, `--stat`) so only failures and diffs enter context.
 
-### grill-with-docs override
-
-The `grill-with-docs` skill ships a minimal 1-3 sentence ADR template and uses
-`docs/adr/` with 4-digit numbering. Path + numbering match this repo. Template
-does NOT — use the repo template in `docs/adr/README.md` verbatim. Do NOT
-substitute the skill's minimal template. Do NOT skip the `Rejected /
-superseded alternatives` table or `Changelog` sections.
-
-For `CONTEXT.md`: skill expects a domain glossary at repo root, devoid of
-implementation. Populate it incrementally as overloaded terms surface. Do NOT
-turn it into a spec, scratchpad, or design doc.
+### 3. Execution & Output Style
+* **Fail fast.** If an approach fails twice with the same error, stop guessing and report the exact blocker.
+* **Be terse.** No preamble, no post-edit walkthroughs, and no restating what the diff already shows. Output only the root cause, the minimal change, or direct questions.
 
 ## Anti-staleness rules for AGENTS.md files
 
@@ -448,8 +451,8 @@ other projects (e.g. `assert` is a custom helper, not `luassert`; spies have no
 Run `make validate` ONLY when `.lua` files changed.
 
 Skip `make validate` for docs-only changes, including `.md`, `.txt`,
-`README.md`, `AGENTS.md`, `doc/tend.txt`, and
-`docs/adr/`.
+`README.md`, `AGENTS.md`, `doc/tend.txt`, and `openspec/`.
+Run `../tend-planning/scripts/check-adr-refs.sh .` after editing docs or citations.
 
 Run the narrow doc-specific check instead. For vimdoc changes, run:
 

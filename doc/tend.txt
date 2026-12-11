@@ -1071,7 +1071,7 @@ This is entirely daemon-side: the daemon declares the MCP server per session
 and spawns `tend mcp` itself. There is NOTHING to install or configure in the
 plugin — the buffer edits and approval floats you already see are how these
 tools surface. It only requires the `tend` binary to be reachable beside
-`tendd`. See the `tend` repo's README and ADR 0004 for the design.
+`tendd`. See the `tend` repo's README for the MCP editor-tools design.
 
 ==============================================================================
 HEALTH CHECK                                      *tend-health-check*

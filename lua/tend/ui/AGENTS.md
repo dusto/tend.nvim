@@ -18,17 +18,17 @@ commands.Context (connection-scoped)  owns the daemon session state
     ├── WidgetLayout      open/close/resize panels, applies PANEL_WINDOW_OPTS
     ├── _hidden_chat_winid  float keeping chat buffer attached while widget
     │                       hidden — managed by ChatWidget._hidden_chat_winid
-    │                       + WidgetLayout.open_hidden_chat_window — ADR 0001
+    │                       + WidgetLayout.open_hidden_chat_window — N-0001
     ├── BufferGuard       redirects foreign buffers out of widget windows
     ├── WindowDecoration  winbar + buf names, headers in vim.t[tab]
     ├── DiffPreview       inline/split diff in real file buf (not chat)
     └── MessageWriter (per chat bufnr) ── owns chat-buffer content
         ├── tool_call_blocks    id -> ToolCallBlock (extmark-tracked range)
-        ├── ToolCallFold        manual folds, anchor pads — ADR 0001
+        ├── ToolCallFold        manual folds, anchor pads — N-0001
         ├── ToolCallDiff        diff extraction + minimization
         ├── DiffHighlighter     line/word hl on chat buffer
         │                       (lives in tend.utils, not ui)
-        ├── ToolBlockBorder     ╭ │ ╰ fence glyphs via statuscolumn — ADR 0002
+        ├── ToolBlockBorder     ╭ │ ╰ fence glyphs via statuscolumn — N-0002
         └── PermissionManager   pending map + focus state; rebinds per-block
                                 keymaps on focus transition. Button row +
                                 status row rendering owned by MessageWriter
@@ -67,7 +67,7 @@ stateDiagram-v2
     note right of hidden
         hidden chat float keeps chat buffer
         attached so manual folds apply while
-        closed (ADR 0001). Internal handle only.
+        closed (N-0001). Internal handle only.
     end note
 ```
 
@@ -90,7 +90,7 @@ stateDiagram-v2
   conditional `hide`, the buffers are deleted. See `ChatWidget:destroy` for the
   `tab_closing` check.
 - A hidden chat floating window keeps the chat buffer attached while the widget
-  is hidden, so manual folds can be applied while closed. See ADR 0001.
+  is hidden, so manual folds can be applied while closed. See N-0001.
   - Opened with `hide = true` + `focusable = false` + `noautocmd = true`. The
     user cannot reach it: `<C-w>w`/`<C-w>p`, `:wincmd`, and `:buffer` skip it;
     `nvim_list_wins()` returns it but interactive navigation does not visit it.
@@ -126,8 +126,7 @@ or in the linked ADR — failures are not inlined here to avoid duplication.
   whole block range is never replaced.
 - Manual folds only. Never `foldexpr`. Before proposing a `foldexpr` workaround
   (self-assign cache invalidation, `BufEnter` reapply, etc.), read the
-  rejected-alternatives table in ADR 0001 — every obvious workaround has been
-  tried and documented.
+  rationale in N-0001 — every obvious workaround has been tried and documented.
 - Permission buttons live one-per-row between `bottom_pad` and the status row
   of each pending block, with empty spacer rows between buttons and one
   trailing spacer above the status row (`K = 2 * N` rendered rows for N
@@ -234,7 +233,7 @@ adding a new `sessionUpdate` type.
 - Setting `foldmethod` / `foldlevel` unconditionally
   - Only `Fold.setup_window` (in `lua/tend/ui/tool_call_fold.lua`) is allowed
     to write these. The set-handler triggers even on no-op assigns, closing the
-    user's `zo`-opened folds. See ADR 0001.
+    user's `zo`-opened folds. See N-0001.
 - `vim.schedule` between mutation and `G0zb`
   - Separate tick lets a redraw run with stale topline -> flicker.
 - Replacing the whole tool-call range with `set_lines`
@@ -252,7 +251,7 @@ adding a new `sessionUpdate` type.
 - Module-level mutable state for per-tab data
   - Cross-tab leakage. See root `AGENTS.md`.
 - Two windows holding the chat buffer concurrently
-  - Breaks fold-state preservation. ADR 0001.
+  - Breaks fold-state preservation. N-0001 R3.
 - Reopening the hidden chat float without closing the previous one
   - Overwrites the stored winid and leaks the prior window.
 - Re-rendering tool-call body after a diff is set

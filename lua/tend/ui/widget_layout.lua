@@ -211,7 +211,7 @@ local function open_or_resize_dynamic_window(
 
     if not winid or not vim.api.nvim_win_is_valid(winid) then
         -- Open at min height first so we can measure wrapped rows against the
-        -- real window width, then resize. ADR 0001 uses the same pattern for
+        -- real window width, then resize. N-0001 uses the same pattern for
         -- screen-row math (fold sizing). Buffer-line count understates wraps.
         open_win_opts.height = 1
         winid = open_win(bufnr, false, open_win_opts, window_name, {})
@@ -324,7 +324,7 @@ end
 --- @param bufnr integer Chat buffer
 --- @return integer|nil winid nil on failure (graceful degradation)
 function WidgetLayout.open_hidden_chat_window(bufnr)
-    -- Width must match the visible chat so nvim_win_text_height agrees. ADR 0001.
+    -- Width must match the visible chat so nvim_win_text_height agrees. N-0001 R3.
     local width = WidgetLayout.calculate_width(Config.windows.width)
 
     local ok, winid = pcall(vim.api.nvim_open_win, bufnr, false, {

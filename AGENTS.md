@@ -32,25 +32,32 @@ Tool Call, Diff, etc.). Do NOT pre-read. Grep it for the ambiguous keyword
 first; only Read the file if the grep matches. If no match, the term is not
 in the glossary — proceed without loading.
 
-## Architecture, ADRs & Specs
+## Architecture, ADRs & OpenSpec Store
 
-This repo follows the shared rules in
-`../tend-planning/agents/shared-rules.md`. Read them first; they are not repeated
-here. Keep `../tend-planning` on `main` (ADRs are append-only); read cross-repo
-contracts at the tag in `.architecture-version`.
+This is a **code repository**. All ADRs, living system diagrams, initiative RFCs,
+cross-repo behavioral contracts, per-repo living specs, and in-flight OpenSpec changes
+live in `tend-planning`, configured as an OpenSpec Store (G-0008 R1).
+
+Read `../tend-planning/agents/shared-rules.md` first; shared rules are not repeated
+here. Register the store locally (`openspec store register ../tend-planning`) and use
+`openspec workset` (or keep `../tend-planning` checked out on `main`). If pinning
+contract snapshots, read contracts at the tag in `.architecture-version`.
 
 | What | Where |
 |------|-------|
-| This repo's ADRs (prefix `N`) | `../tend-planning/adr/tend-nvim/`: cite `N-NNNN Rn` |
-| Global ADRs | `../tend-planning/adr/global/`: cite `G-NNNN Rn` |
-| New ADRs | PR in `tend-planning`, **never** in this repo (G-0001 R1) |
-| Living specs | `openspec/specs/` |
-| In-flight changes | `openspec/changes/` |
-| Contracts this repo implements | `design/contracts/daemon-jsonrpc.md` (**consumer**; **provider** of `editor.*`) at `.architecture-version` |
+| OpenSpec Store pointer | `openspec/config.yaml` (`store: tend-planning`, config-only) |
+| This repo's ADRs (prefix `N`) | `tend-planning/adr/tend-nvim/`: cite `N-NNNN Rn` |
+| Global ADRs | `tend-planning/adr/global/`: cite `G-NNNN Rn` |
+| New ADRs | PR in `tend-planning`, **never** in this repo (G-0008 R1) |
+| Living system diagrams | `tend-planning/architecture/` |
+| Initiative designs (RFCs) | `tend-planning/rfcs/` |
+| Living specs (this repo) | `tend-planning/openspec/specs/tend-nvim/` |
+| In-flight OpenSpec changes | `tend-planning/openspec/changes/` |
+| Contracts this repo implements | `tend-planning/openspec/specs/contracts/daemon-jsonrpc/spec.md` (**consumer**; **provider** of `editor.*`) at `.architecture-version` |
 | Work tracking (beads) | `BEADS_DIR=../tend-planning/.beads bd ...` (label `repo:tend.nvim`) |
 
 Citation format: `G-NNNN Rn` (global) or `N-NNNN Rn` (this repo). Only `accepted`
-ADRs may be cited (G-0001 R7). Verify locally with
+ADRs may be cited (G-0008 R7). Verify locally with
 `../tend-planning/scripts/check-adr-refs.sh .`.
 
 For `CONTEXT.md`: domain glossary at repo root, devoid of implementation. Populate
@@ -451,7 +458,7 @@ other projects (e.g. `assert` is a custom helper, not `luassert`; spies have no
 Run `make validate` ONLY when `.lua` files changed.
 
 Skip `make validate` for docs-only changes, including `.md`, `.txt`,
-`README.md`, `AGENTS.md`, `doc/tend.txt`, and `openspec/`.
+`README.md`, `AGENTS.md`, `doc/tend.txt`, and `openspec/config.yaml`.
 Run `../tend-planning/scripts/check-adr-refs.sh .` after editing docs or citations.
 
 Run the narrow doc-specific check instead. For vimdoc changes, run:

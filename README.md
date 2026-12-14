@@ -36,6 +36,27 @@ vim.pack.add({ "https://github.com/dusto/tend.nvim" })
 require("tend").setup({})
 ```
 
+To pin a specific SemVer release from
+[GitHub Releases](https://github.com/dusto/tend.nvim/releases):
+
+```lua
+-- vim.pack (Neovim 0.12+): pin an exact tag or version range
+vim.pack.add({
+  { src = "https://github.com/dusto/tend.nvim", version = "v0.1.0" },
+})
+require("tend").setup({})
+```
+
+Using `lazy.nvim` with a pinned tag:
+
+```lua
+{
+  "dusto/tend.nvim",
+  tag = "v0.1.0",
+  opts = {},
+}
+```
+
 `vim.pack.add` clones the plugin on first start and adds it to the runtimepath;
 `require("tend").setup()` registers the `:Tend*` commands. Update with
 `:lua vim.pack.update()`; remove with `:lua vim.pack.del({ "tend.nvim" })`.

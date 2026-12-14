@@ -165,10 +165,20 @@ INSTALLATION                                      *tend-installation*
 
                                                        *tend.setup()*
 
+Using Neovim 0.12+ built-in `vim.pack` (tracking main or pinning a release
+tag from https://github.com/dusto/tend.nvim/releases): ~
+>lua
+  vim.pack.add({
+    { src = "https://github.com/dusto/tend.nvim", version = "v0.1.0" },
+  })
+  require("tend").setup({})
+<
+
 Using lazy.nvim: ~
 >lua
   {
     "dusto/tend.nvim",
+    tag = "v0.1.0", -- omit to track main
 
     --- @type tend.PartialUserConfig
     opts = {

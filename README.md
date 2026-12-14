@@ -12,9 +12,11 @@ editor-local actions.
 
 > **End-to-end guides:** See the [TEND User Documentation Hub](https://github.com/dusto/tend/blob/main/docs/README.md)
 > ([Getting Started](https://github.com/dusto/tend/blob/main/docs/getting-started.md),
-> [Configuration](https://github.com/dusto/tend/blob/main/docs/configuration.md)) for
-> full-stack setup across `tendd`, providers, `tend.nvim`, and optional `tend-ui`.
-> This README and `:help tend.txt` cover Neovim-specific setup, commands, and keymaps.
+> [Configuration](https://github.com/dusto/tend/blob/main/docs/configuration.md),
+> [Daily Workflow](https://github.com/dusto/tend/blob/main/docs/daily-workflow.md)) for
+> full-stack setup and workflows across `tendd`, providers, `tend.nvim`, and optional
+> `tend-ui`. This README and `:help tend.txt` cover Neovim-specific setup, commands,
+> and keymaps.
 
 ## Requirements
 
@@ -57,9 +59,12 @@ driven by them; `:help tend-daemon` has the full reference.
    associates it with a new or running session (no task is required to approve
    edits).
 
-Other surfaces: `:TendSessionAttach` (switch focused session),
-`:TendSessionInfo` (live token/context usage), `:TendSessionRename`,
-`:TendProvider` / `:TendPersona`, `:TendMemory` / `:TendMemoryWrite`,
+Other surfaces: `:TendSessionAttach` (`<localLeader>S`, switch focused session),
+`:TendSessionDisconnect` (detach locally while keeping the daemon session alive),
+`:TendSessionStop` (end the daemon session), `:TendSessionInfo` (live token/context
+usage), `:TendSessionRename`, `:TendProvider` / `:TendPersona`,
+`<localLeader>m` / `<S-Tab>` / `<localLeader>t` (model, mode, and thought-level
+selectors), `gi` (turn inspector inside chat), `:TendMemory` / `:TendMemoryWrite`,
 `:TendCollab` / `:TendDelegate` / `:TendCollabRun` / `:TendCollabRoster`
 (document-first collaborative editing), and `:TendEvents` (the plugin↔daemon
 protocol log). Attach editor context to the next turn with `:TendAddSelection`

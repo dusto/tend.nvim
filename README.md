@@ -13,7 +13,8 @@ editor-local actions.
 > **End-to-end guides:** See the [TEND User Documentation Hub](https://github.com/dusto/tend/blob/main/docs/README.md)
 > ([Getting Started](https://github.com/dusto/tend/blob/main/docs/getting-started.md),
 > [Configuration](https://github.com/dusto/tend/blob/main/docs/configuration.md),
-> [Daily Workflow](https://github.com/dusto/tend/blob/main/docs/daily-workflow.md)) for
+> [Daily Workflow](https://github.com/dusto/tend/blob/main/docs/daily-workflow.md),
+> [Document Collaboration](https://github.com/dusto/tend/blob/main/docs/doc-collab.md)) for
 > full-stack setup and workflows across `tendd`, providers, `tend.nvim`, and optional
 > `tend-ui`. This README and `:help tend.txt` cover Neovim-specific setup, commands,
 > and keymaps.
@@ -65,9 +66,9 @@ Other surfaces: `:TendSessionAttach` (`<localLeader>S`, switch focused session),
 usage), `:TendSessionRename`, `:TendProvider` / `:TendPersona`,
 `<localLeader>m` / `<S-Tab>` / `<localLeader>t` (model, mode, and thought-level
 selectors), `gi` (turn inspector inside chat), `:TendMemory` / `:TendMemoryWrite`,
-`:TendCollab` / `:TendDelegate` / `:TendCollabRun` / `:TendCollabRoster`
-(document-first collaborative editing), and `:TendEvents` (the plugin↔daemon
-protocol log). Attach editor context to the next turn with `:TendAddSelection`
+`:TendCollab` / `:TendCollabMode` / `:TendDelegate` / `:TendCollabRun` /
+`:TendCollabRunAll` / `:TendCollabRoster` (document-first collaborative editing; see
+`:help :TendCollab`), and `:TendEvents` (the plugin↔daemon protocol log). Attach editor context to the next turn with `:TendAddSelection`
 (ranged), `:TendAddFile`, `:TendAddDiagnostics`, and stop a turn with
 `:TendStop`.
 

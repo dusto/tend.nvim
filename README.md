@@ -14,7 +14,8 @@ editor-local actions.
 > ([Getting Started](https://github.com/dusto/tend/blob/main/docs/getting-started.md),
 > [Configuration](https://github.com/dusto/tend/blob/main/docs/configuration.md),
 > [Daily Workflow](https://github.com/dusto/tend/blob/main/docs/daily-workflow.md),
-> [Document Collaboration](https://github.com/dusto/tend/blob/main/docs/doc-collab.md)) for
+> [Document Collaboration](https://github.com/dusto/tend/blob/main/docs/doc-collab.md),
+> [Surfaces & Sandboxing](https://github.com/dusto/tend/blob/main/docs/surfaces-and-sandboxing.md)) for
 > full-stack setup and workflows across `tendd`, providers, `tend.nvim`, and optional
 > `tend-ui`. This README and `:help tend.txt` cover Neovim-specific setup, commands,
 > and keymaps.
@@ -77,8 +78,8 @@ the daemon's `approvals` surface, tend.nvim defers its automatic approval popup
 to it and resumes automatically if that client goes away; `:TendApprove` always
 opens the float manually. Disable the coordination with
 `require("tend").setup({ ui = { external_surfaces = "never" } })` (default
-`"auto"`). Without any other client, nothing changes. See
-`:help tend-config-ui`.
+`"auto"`). Without any other client, nothing changes. See `:help tend-config-ui`
+and [Optional Surfaces & Sandboxing](https://github.com/dusto/tend/blob/main/docs/surfaces-and-sandboxing.md).
 
 ## Keymaps
 

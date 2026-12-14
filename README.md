@@ -5,11 +5,16 @@ supervised, editor-native AI work system. `tend.nvim` is the Neovim UX for the
 [`tend`](https://github.com/dusto/tend) daemon (`tendd`), talking to it over a
 bidirectional JSON-RPC Unix socket.
 
-The daemon owns ACP provider processes, task-scoped sessions, approvals, events,
-and editor/pane/LSP tooling. The plugin renders chat, tool-call blocks,
-approvals/permissions, and diffs, and forwards editor-local actions.
+The daemon owns ACP provider processes, sessions, approvals, events, and
+editor/pane/LSP/collab tooling. The plugin renders chat, tool-call blocks,
+approvals/permissions, diffs, and Document-First Collab Mode, and forwards
+editor-local actions.
 
-> Status: early — forked from agentic.nvim and being reshaped into a daemon client.
+> **End-to-end guides:** See the [TEND User Documentation Hub](https://github.com/dusto/tend/blob/main/docs/README.md)
+> ([Getting Started](https://github.com/dusto/tend/blob/main/docs/getting-started.md),
+> [Configuration](https://github.com/dusto/tend/blob/main/docs/configuration.md)) for
+> full-stack setup across `tendd`, providers, `tend.nvim`, and optional `tend-ui`.
+> This README and `:help tend.txt` cover Neovim-specific setup, commands, and keymaps.
 
 ## Requirements
 
@@ -43,13 +48,14 @@ driven by them; `:help tend-daemon` has the full reference.
    the current directory. Run this first.
 2. **Start a session.** `:TendSessionNew` picks a provider and starts a session,
    then `:TendChat` opens the chat and sends prompts. Replies, thinking, and
-   tool-call blocks stream into the one chat widget. A session can converse
-   freely; the daemon gates file/command changes until a task is delegated.
-3. **Delegate work.** `:TendTaskNew` authors a task; `:TendTaskPick` hands it to
-   a new or running session (that becomes the focused session).
-4. **Supervise.** File edits and commands surface as **approvals** — a diff or
-   command you approve or deny in place (`:TendApprove` re-lists pending ones).
-   Review a change set with `:TendDiff` / `:TendOpenChanges`.
+   tool-call blocks stream into the chat widget.
+3. **Supervise.** Mutating actions (file edits, buffer writes, and commands)
+   surface as **approvals** — a diff or command you approve or deny in place
+   (`:TendApprove` re-lists pending ones). Review a change set with `:TendDiff`
+   / `:TendOpenChanges`.
+4. **Optional task tracking.** `:TendTaskNew` authors a task; `:TendTaskPick`
+   associates it with a new or running session (no task is required to approve
+   edits).
 
 Other surfaces: `:TendSessionAttach` (switch focused session),
 `:TendSessionInfo` (live token/context usage), `:TendSessionRename`,
@@ -126,7 +132,7 @@ vim.api.nvim_set_hl(0, "TendCollabStaged", { fg = "#e5c07b", bold = true })
 
 Derived from [carlos-algms/agentic.nvim](https://github.com/carlos-algms/agentic.nvim)
 (MIT). The chat/diff/tool-call UI primitives originate there; ACP transport and
-session ownership are being moved into the TEND daemon.
+session ownership live in the TEND daemon (`tendd`).
 
 ## License
 

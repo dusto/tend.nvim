@@ -1,0 +1,56 @@
+name: release
+
+# Validates tend.nvim (make validate + headless vimdoc helptags) and publishes a
+# GitHub Release with Conventional Commit changelog notes (G-0011 R1-R2,
+# G-0012 R1-R4). Fires on v* tag pushes or manual workflow_dispatch on an
+# existing v* tag ref.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write # create or update GitHub Release
+
+env:
+  NVIM_VERSION: v0.12.1
+  LUALS_VERSION: 3.16.2
+  STYLUA_VERSION: 2.3.1
+  SELENE_VERSION: 0.30.0
+
+jobs:
+  release:
+    name: validate & publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags for changelog generation
+
+      - name: Verify release tag
+        id: tag
+        run: python3 .github/scripts/verify_release_tag.py
+
+      - name: Run release script unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+      - name: Install validation toolchain
+        env:
+          NVIM_VERSION: ${{ env.NVIM_VERSION }}
+          LUALS_VERSION: ${{ env.LUALS_VERSION }}
+          STYLUA_VERSION: ${{ env.STYLUA_VERSION }}
+          SELENE_VERSION: ${{ env.SELENE_VERSION }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/setup_release_tools.py
+
+      - name: Validate plugin and vimdoc helptags
+        run: python3 .github/scripts/validate_release.py
+
+      - name: Publish GitHub Release
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/publish_release.py

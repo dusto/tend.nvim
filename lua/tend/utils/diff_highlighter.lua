@@ -121,7 +121,7 @@ end
 --- @param line_number integer
 --- @param line_content string
 local function apply_add_line_highlight(bufnr, ns_id, line_number, line_content)
-    vim.highlight.range(
+    vim.hl.range(
         bufnr,
         ns_id,
         Theme.HL_GROUPS.DIFF_ADD,
@@ -130,7 +130,7 @@ local function apply_add_line_highlight(bufnr, ns_id, line_number, line_content)
     )
 end
 
---- Apply line-level and word-level highlights to a buffer using vim.highlight.range
+--- Apply line-level and word-level highlights to a buffer using vim.hl.range
 --- @param bufnr integer Buffer number
 --- @param ns_id integer Namespace ID for highlights
 --- @param line_number integer 0-indexed line number
@@ -144,7 +144,7 @@ function M.apply_diff_highlights(bufnr, ns_id, line_number, old_line, new_line)
     -- Apply line-level highlight for deleted lines
     if old_line and not new_line then
         -- Pure deletion - full line highlight
-        vim.highlight.range(
+        vim.hl.range(
             bufnr,
             ns_id,
             Theme.HL_GROUPS.DIFF_DELETE,
@@ -161,7 +161,7 @@ function M.apply_diff_highlights(bufnr, ns_id, line_number, old_line, new_line)
         end
 
         -- Modification: apply line-level highlight first
-        vim.highlight.range(
+        vim.hl.range(
             bufnr,
             ns_id,
             Theme.HL_GROUPS.DIFF_DELETE,
@@ -172,7 +172,7 @@ function M.apply_diff_highlights(bufnr, ns_id, line_number, old_line, new_line)
         -- Then apply word-level highlight on top for changed portion
         local change = M.find_inline_change(old_line, new_line)
         if change and change.old_end > change.old_start then
-            vim.highlight.range(
+            vim.hl.range(
                 bufnr,
                 ns_id,
                 Theme.HL_GROUPS.DIFF_DELETE_WORD,
@@ -209,7 +209,7 @@ function M.apply_new_line_word_highlights(
     local change = M.find_inline_change(old_line, new_line)
     if change and change.new_end > change.new_start then
         -- Word-level highlight for changed portion only (not entire line)
-        vim.highlight.range(
+        vim.hl.range(
             bufnr,
             ns_id,
             Theme.HL_GROUPS.DIFF_ADD_WORD,

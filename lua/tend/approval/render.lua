@@ -150,6 +150,38 @@ local function render_code_action(out, detail)
     put(out, "file: " .. tostring(detail.uri))
 end
 
+--- Render a provider-native tool call (Claude's own Write/Edit/Bash). Stopgap
+--- until the daemon-built display block lands (RFC-0003 Slice 4 deletes it):
+--- the tool title and kind, then each input field, multi-line strings indented
+--- on their own lines so a Write's content or a Bash command reads naturally.
+--- @param out tend.approval.RenderOut
+--- @param detail table
+local function render_agent_tool(out, detail)
+    put(out, "tool: " .. tostring(detail.title), "Directory")
+    if type(detail.tool_kind) == "string" and detail.tool_kind ~= "" then
+        put(out, "kind: " .. detail.tool_kind)
+    end
+    local input = detail.raw_input
+    if type(input) ~= "table" then
+        return
+    end
+    local keys = vim.tbl_keys(input)
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local value = input[key]
+        if type(value) == "string" and value:find("\n", 1, true) then
+            put(out, key .. ":")
+            for _, line in ipairs(vim.split(value, "\n", { plain = true })) do
+                put(out, "  " .. line)
+            end
+        elseif type(value) == "table" then
+            put(out, key .. ": " .. vim.json.encode(value))
+        else
+            put(out, key .. ": " .. tostring(value))
+        end
+    end
+end
+
 --- @type table<string, fun(out: tend.approval.RenderOut, detail: table)>
 local detail_renderers = {
     file_edit = render_file_edit,
@@ -157,6 +189,7 @@ local detail_renderers = {
     pane_run = render_pane_run,
     pane_open = render_pane_open,
     code_action = render_code_action,
+    agent_tool = render_agent_tool,
 }
 
 --- Render one approval into display lines and highlight marks.
@@ -176,6 +209,16 @@ function M.render(approval)
     end
     if type(approval.expires_at) == "string" and approval.expires_at ~= "" then
         put(out, "expires " .. approval.expires_at, "Comment")
+    end
+    if approval.error then
+        put(out, "✗ " .. approval.error .. " (any key dismisses)", "ErrorMsg")
+    elseif approval.sent ~= nil then
+        put(
+            out,
+            (approval.sent and "✓ approved" or "✓ denied")
+                .. " — waiting for the daemon",
+            "Comment"
+        )
     end
     put(out, "")
     local renderer = detail_renderers[approval.kind]

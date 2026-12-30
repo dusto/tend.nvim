@@ -196,6 +196,51 @@ describe("tend.approval.render", function()
         }, lines)
     end)
 
+    it("renders an agent_tool title, kind, and input fields", function()
+        local lines = Render.render({
+            approval_id = "ap-7",
+            session_id = "ses-1",
+            kind = "agent_tool",
+            detail = {
+                tool_call_id = "tc-1",
+                title = "Write src/foo.go",
+                tool_kind = "edit",
+                raw_input = {
+                    file_path = "/repo/src/foo.go",
+                    content = "package foo\n\nfunc A() {}",
+                },
+            },
+        })
+        assert.same({
+            "agent_tool · session ses-1",
+            "",
+            "tool: Write src/foo.go",
+            "kind: edit",
+            "content:",
+            "  package foo",
+            "  ",
+            "  func A() {}",
+            "file_path: /repo/src/foo.go",
+        }, lines)
+    end)
+
+    it("shows a pinned respond failure, and a sent decision", function()
+        local failed = Render.render({
+            approval_id = "ap-8",
+            session_id = "ses-1",
+            kind = "mystery",
+            error = "respond failed: stale",
+        })
+        assert.equal("✗ respond failed: stale (any key dismisses)", failed[2])
+        local sent = Render.render({
+            approval_id = "ap-8",
+            session_id = "ses-1",
+            kind = "mystery",
+            sent = true,
+        })
+        assert.equal("✓ approved — waiting for the daemon", sent[2])
+    end)
+
     it("falls back when the decision context is missing", function()
         local lines = Render.render({
             approval_id = "ap-6",

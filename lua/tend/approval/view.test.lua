@@ -17,7 +17,11 @@ describe("tend.approval.view", function()
                 respond = function(id, approved)
                     table.insert(_G.responses, { id = id, approved = approved })
                 end,
+                dismiss = function(id)
+                    table.insert(_G.dismissed, id)
+                end,
             })
+            _G.dismissed = {}
             _G.add = function(id, command)
                 _G.model:add({
                     approval_id = id,
@@ -64,6 +68,30 @@ describe("tend.approval.view", function()
             _G.add("ap-1", "make")
             _G.view:show()
         ]])
+        child.type_keys("a")
+        assert.same(
+            { { id = "ap-1", approved = true } },
+            child.lua_get("_G.responses")
+        )
+    end)
+
+    it("a key press on a failed respond only dismisses it", function()
+        child.lua([[
+            _G.add("ap-1", "make")
+            _G.model:get("ap-1").error = "respond failed: stale"
+            _G.view:show()
+        ]])
+        assert.is_true(
+            vim.tbl_contains(
+                view_lines(),
+                "✗ respond failed: stale (any key dismisses)"
+            )
+        )
+        child.type_keys("a")
+        assert.same({ "ap-1" }, child.lua_get("_G.dismissed"))
+        assert.same({}, child.lua_get("_G.responses"))
+        assert.is_true(child.lua_get("_G.view:is_open()"))
+        -- Dismissed: the next approve goes through.
         child.type_keys("a")
         assert.same(
             { { id = "ap-1", approved = true } },

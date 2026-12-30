@@ -81,7 +81,7 @@ describe("tend.approval.manager", function()
                 approval_id = "ap-1",
                 session_id = "ses-1",
                 kind = "file_edit",
-                expires_at = "2026-06-09T12:00:00Z",
+                display = { title = "Edit a.go", diff = "+a" },
                 detail = {
                     kind = "file_edit",
                     file_edit = {
@@ -102,8 +102,9 @@ describe("tend.approval.manager", function()
         local focused = manager.model:focused() --[[@as table]]
         assert.equal("file_edit", focused.kind)
         assert.equal("ses-1", focused.session_id)
-        assert.equal("2026-06-09T12:00:00Z", focused.expires_at)
-        assert.equal("cs-1", focused.detail.change_set_id)
+        -- Only the daemon-built display is kept for rendering (G-0013 R2).
+        assert.equal("Edit a.go", focused.display.title)
+        assert.is_nil(focused.detail)
         assert.equal(1, view.shows)
     end)
 
@@ -127,8 +128,6 @@ describe("tend.approval.manager", function()
         local focused = manager.model:focused() --[[@as table]]
         assert.equal("ap-2", focused.approval_id)
         assert.equal("pane_run", focused.kind)
-        assert.equal("run make?", focused.prompt)
-        assert.equal("make", focused.detail.command)
         assert.equal(1, view.shows)
     end)
 
@@ -288,6 +287,21 @@ describe("tend.approval.manager", function()
             assert.equal(0, manager.model:count())
         end
     )
+
+    it("respond sends an always choice", function()
+        local manager = new_manager()
+        local client, sent = bootstrapped(manager, {})
+        client:feed(frame({
+            jsonrpc = "2.0",
+            method = ManagerMod.METHOD_PROMPT_RAISE,
+            params = raise_params,
+        }))
+        manager:respond("ap-2", false, "reject_always")
+        assert.same(
+            { approval_id = "ap-2", approved = false, choice = "reject_always" },
+            sent[#sent].params
+        )
+    end)
 
     it("respond without a connection reports an error", function()
         local manager, _, errors = new_manager()

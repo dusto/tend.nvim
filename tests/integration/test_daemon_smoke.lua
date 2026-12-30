@@ -220,20 +220,32 @@ describe("daemon smoke", function()
     it("an approval prompt round-trips through the float", function()
         attach()
 
+        -- The daemon announces the approval on the workspace stream; the
+        -- plugin pulls its display from approval.list.
         child.lua([[
-            _G.daemon:notify("prompt.raise", {
-                session_id = "ses-1",
-                kind = "approval",
-                approval_id = "ap-1",
-                prompt = "run make?",
-                detail = {
+            _G.daemon.responses["approval.list"] = function()
+                return { approvals = { {
+                    approval_id = "ap-1",
+                    session_id = "ses-1",
                     kind = "pane_run",
-                    pane_run = {
-                        pane_id = "pn-1",
+                    display = {
+                        title = "Run: make",
+                        subtitle = "session ses-1 · pane run · /repo",
                         command = "make",
-                        cwd = "/repo",
+                        choices = {
+                            { kind = "allow_once", label = "Approve" },
+                            { kind = "reject_once", label = "Deny" },
+                        },
                     },
-                },
+                } } }
+            end
+            _G.daemon:push_event({
+                stream_id = "workspace:ws-1",
+                seq = 1,
+                cursor_seq = 1,
+                kind = "event",
+                type = "approval_requested",
+                payload = { session_id = "ses-1", approval_id = "ap-1", kind = "pane_run" },
             })
         ]])
         assert.is_true(wait_for("_G.ctx.conn.approvals.view:is_open() == true"))
@@ -241,7 +253,7 @@ describe("daemon smoke", function()
             "vim.api.nvim_buf_get_lines("
                 .. "_G.ctx.conn.approvals.view:bufnr(), 0, -1, false)"
         )
-        assert.is_true(vim.tbl_contains(lines, "command: make"))
+        assert.is_true(vim.tbl_contains(lines, "$ make"))
 
         child.type_keys("a")
         assert.is_true(
@@ -259,8 +271,8 @@ describe("daemon smoke", function()
         child.lua([[
             _G.daemon:push_event({
                 stream_id = "workspace:ws-1",
-                seq = 1,
-                cursor_seq = 1,
+                seq = 2,
+                cursor_seq = 2,
                 kind = "event",
                 type = "approval_resolved",
                 payload = { session_id = "ses-1", approval_id = "ap-1", approved = true },

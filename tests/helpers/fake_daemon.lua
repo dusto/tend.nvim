@@ -28,7 +28,7 @@ M.FakeDaemon = FakeDaemon
 -- The daemon contract versions the fake reports: the real shape, satisfying
 -- the plugin's pin.
 M.VERSIONS = {
-    plugin_to_daemon = "0.28.0",
+    plugin_to_daemon = "0.33.0",
     daemon_to_editor = "0.2.0",
     daemon_to_client = "1.0.0",
 }

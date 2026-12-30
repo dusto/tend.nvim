@@ -636,9 +636,17 @@ semantics — a plugin or callback must not reconstruct the file from disk.
                                        *tend-permission-approval*
 Permission approval ~
 
-When a tool call requires permission, the chat buffer shows approval
-buttons. Press the corresponding number key for quick responses:
-  1 = allow once, 2 = allow always, 3 = reject once, 4 = reject always.
+When a tool call requires permission, the approval float opens. It shows
+what the daemon built for that approval: a title, the session, the agent's
+last message (why it wants this), any risk such as "outside the worktree",
+then the command or the diff. Keys in the float:
+  a = approve once      d = deny once
+  A = always allow      D = always deny   (shown only when the agent
+                                           offers them; the agent keeps the
+                                           standing rule, tend stores none)
+  n / p = next / previous pending approval      q = hide (stays pending)
+An approval leaves the float when the daemon reports it resolved. A failed
+answer is shown in the float until the next key press.
 
 ==============================================================================
 FEATURES                                              *tend-features*

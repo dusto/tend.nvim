@@ -31,9 +31,6 @@ M.METHOD_REGISTER = "client.register"
 -- client.register carries a field it does not know.
 M.ERR_INVALID_PARAMS = -32602
 
--- First plugin_to_daemon version whose client.register accepts `surfaces`.
-M.SURFACES_MIN_VERSION = "0.32.0"
-
 -- Synthetic client-side error code for a request issued while disconnected.
 M.ERR_NOT_CONNECTED = -32001
 
@@ -302,19 +299,14 @@ function Connection:handshake(client)
 end
 
 --- @private
---- client.register, advertising surfaces only to daemons that know the field
---- (plugin_to_daemon >= SURFACES_MIN_VERSION). A schema-validating daemon that
---- rejects it anyway (-32602) gets one retry without it.
+--- client.register, advertising surfaces (every daemon meeting the version pin
+--- knows the field). A schema-validating daemon that rejects it anyway (-32602)
+--- gets one retry without it.
 --- @param client tend.rpc.Client
 --- @param hello table daemon.hello result
 --- @param without_surfaces? boolean
 function Connection:register(client, hello, without_surfaces)
     local send_surfaces = not without_surfaces
-        and Versions.supports(
-            hello.versions,
-            "plugin_to_daemon",
-            M.SURFACES_MIN_VERSION
-        )
     --- @type table
     local params = {
         client_id = self.client_id,

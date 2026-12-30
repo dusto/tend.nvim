@@ -64,13 +64,9 @@ local function normalize(envelope)
         approval_id = envelope.approval_id,
         session_id = envelope.session_id,
         kind = kind,
-        detail = type(detail[kind]) == "table" and detail[kind] or nil,
     }
-    if type(envelope.prompt) == "string" and envelope.prompt ~= "" then
-        approval.prompt = envelope.prompt
-    end
-    if type(envelope.expires_at) == "string" then
-        approval.expires_at = envelope.expires_at
+    if type(envelope.display) == "table" then
+        approval.display = envelope.display
     end
     return approval
 end
@@ -109,8 +105,8 @@ function Manager.new(opts)
     self.view = opts.view
         or ViewMod.View.new(model, {
             keys = opts.keys,
-            respond = function(approval_id, approved)
-                self:respond(approval_id, approved)
+            respond = function(approval_id, approved, choice)
+                self:respond(approval_id, approved, choice)
             end,
             dismiss = function(approval_id)
                 self:dismiss(approval_id)
@@ -213,7 +209,8 @@ end
 --- missed; the daemon decides, we never retry.
 --- @param approval_id string
 --- @param approved boolean
-function Manager:respond(approval_id, approved)
+--- @param choice? string an offered display choice (allow_always, reject_always, ...); nil = once
+function Manager:respond(approval_id, approved, choice)
     local client = self.client
     if not client then
         self.on_error("tend.approval: not connected; cannot respond")
@@ -222,6 +219,7 @@ function Manager:respond(approval_id, approved)
     client:request(M.METHOD_RESPOND, {
         approval_id = approval_id,
         approved = approved,
+        choice = choice,
     }, function(err)
         local approval = self.model:get(approval_id)
         if err then

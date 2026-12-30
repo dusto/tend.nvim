@@ -14,9 +14,24 @@ local NS = vim.api.nvim_create_namespace("tend_approval")
 
 local M = {}
 
+--- Whether the approval's display offers choice kind.
+--- @param approval tend.approval.Approval
+--- @param kind string
+--- @return boolean
+function M.offers(approval, kind)
+    for _, c in ipairs((approval.display or {}).choices or {}) do
+        if c.kind == kind then
+            return true
+        end
+    end
+    return false
+end
+
 --- @class tend.approval.ViewKeys
 --- @field approve string
 --- @field deny string
+--- @field approve_always string answers allow_always; active only when offered
+--- @field deny_always string answers reject_always; active only when offered
 --- @field next string
 --- @field prev string
 --- @field hide string
@@ -25,6 +40,8 @@ local M = {}
 M.DEFAULT_KEYS = {
     approve = "a",
     deny = "d",
+    approve_always = "A",
+    deny_always = "D",
     next = "n",
     prev = "p",
     hide = "q",
@@ -32,7 +49,7 @@ M.DEFAULT_KEYS = {
 
 --- @class tend.approval.View
 --- @field private model tend.approval.Model
---- @field private respond fun(approval_id: string, approved: boolean)
+--- @field private respond fun(approval_id: string, approved: boolean, choice?: string)
 --- @field private dismiss fun(approval_id: string)
 --- @field private keys tend.approval.ViewKeys
 --- @field private buf integer|nil scratch buffer, created on first show
@@ -42,7 +59,7 @@ View.__index = View
 M.View = View
 
 --- @class tend.approval.ViewOpts
---- @field respond fun(approval_id: string, approved: boolean)
+--- @field respond fun(approval_id: string, approved: boolean, choice?: string)
 --- @field dismiss? fun(approval_id: string) a key pressed while a respond failure is shown
 --- @field keys? tend.approval.ViewKeys
 
@@ -111,10 +128,15 @@ end
 --- @return string
 function View:footer()
     local k = self.keys
-    local footer = k.approve
-        .. " approve · "
-        .. k.deny
-        .. " deny · "
+    local footer = k.approve .. " approve · " .. k.deny .. " deny · "
+    local approval = self.model:focused()
+    if approval and M.offers(approval, "allow_always") then
+        footer = footer .. k.approve_always .. " always allow · "
+    end
+    if approval and M.offers(approval, "reject_always") then
+        footer = footer .. k.deny_always .. " always deny · "
+    end
+    footer = footer
         .. k.next
         .. "/"
         .. k.prev
@@ -181,6 +203,16 @@ function View:ensure_buf()
             self:decide(false)
         end
     end, { desc = "Approval: deny" })
+    BufHelpers.keymap_set(buf, "n", k.approve_always, function()
+        if not self:dismissed() then
+            self:decide(true, "allow_always")
+        end
+    end, { desc = "Approval: always allow (when offered)" })
+    BufHelpers.keymap_set(buf, "n", k.deny_always, function()
+        if not self:dismissed() then
+            self:decide(false, "reject_always")
+        end
+    end, { desc = "Approval: always deny (when offered)" })
     BufHelpers.keymap_set(buf, "n", k.next, function()
         if not self:dismissed() then
             self.model:cycle(1)
@@ -217,11 +249,16 @@ end
 
 --- @private
 --- @param approved boolean
-function View:decide(approved)
+--- @param choice? string an "always" choice; ignored unless the approval offers it
+function View:decide(approved, choice)
     local approval = self.model:focused()
-    if approval then
-        self.respond(approval.approval_id, approved)
+    if not approval then
+        return
     end
+    if choice and not M.offers(approval, choice) then
+        return
+    end
+    self.respond(approval.approval_id, approved, choice)
 end
 
 --- @private

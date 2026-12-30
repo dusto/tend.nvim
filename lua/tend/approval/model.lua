@@ -11,12 +11,24 @@
 --- @class tend.approval.Approval
 --- @field approval_id string
 --- @field session_id string
---- @field kind string operation kind: file_edit | filesystem_access | pane_open | pane_run | code_action
---- @field prompt? string human-facing text from prompt.raise
---- @field expires_at? string RFC3339 deadline from the gate envelope
---- @field detail? table kind-specific decision context (the ApprovalDetail body)
+--- @field kind string operation kind: file_edit | filesystem_access | pane_open | pane_run | code_action | agent_tool
+--- @field display? tend.approval.Display daemon-built presentation (the only thing rendered)
 --- @field sent? boolean decision this client sent and is awaiting approval_resolved for
 --- @field error? string last respond failure, shown until dismissed
+
+--- @class tend.approval.Choice
+--- @field kind string allow_once | allow_always | reject_once | reject_always
+--- @field label string
+
+--- @class tend.approval.Display
+--- @field title string
+--- @field subtitle? string
+--- @field context? string
+--- @field diff? string
+--- @field command? string
+--- @field body? string[]
+--- @field risk? string[]
+--- @field choices? tend.approval.Choice[]
 
 --- @class tend.approval.Model
 --- @field private order tend.approval.Approval[]

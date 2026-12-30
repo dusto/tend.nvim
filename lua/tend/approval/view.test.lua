@@ -14,8 +14,11 @@ describe("tend.approval.view", function()
             _G.responses = {}
             _G.model = Model.new()
             _G.view = ViewMod.View.new(_G.model, {
-                respond = function(id, approved)
-                    table.insert(_G.responses, { id = id, approved = approved })
+                respond = function(id, approved, choice)
+                    table.insert(
+                        _G.responses,
+                        { id = id, approved = approved, choice = choice }
+                    )
                 end,
                 dismiss = function(id)
                     table.insert(_G.dismissed, id)
@@ -27,7 +30,14 @@ describe("tend.approval.view", function()
                     approval_id = id,
                     session_id = "ses-1",
                     kind = "pane_run",
-                    detail = { pane_id = "pn-1", command = command, cwd = "/r" },
+                    display = {
+                        title = "Run: " .. command,
+                        command = command,
+                        choices = {
+                            { kind = "allow_once", label = "Approve" },
+                            { kind = "reject_once", label = "Deny" },
+                        },
+                    },
                 })
             end
         ]])
@@ -54,8 +64,8 @@ describe("tend.approval.view", function()
             child.lua_get("vim.api.nvim_get_current_win()")
         )
         local lines = view_lines()
-        assert.equal("pane_run · session ses-1", lines[1])
-        assert.is_true(vim.tbl_contains(lines, "command: make"))
+        assert.equal("Run: make", lines[1])
+        assert.is_true(vim.tbl_contains(lines, "$ make"))
     end)
 
     it("show is a no-op when nothing is pending", function()
@@ -99,6 +109,30 @@ describe("tend.approval.view", function()
         )
     end)
 
+    it("A/D answer always only when the approval offers it", function()
+        child.lua([[
+            _G.add("ap-1", "make")
+            _G.model:get("ap-1").display.choices = {
+                { kind = "allow_once", label = "Allow" },
+                { kind = "allow_always", label = "Always allow Bash(make:*)" },
+                { kind = "reject_once", label = "Reject" },
+            }
+            _G.view:show()
+        ]])
+        local lines = view_lines()
+        local footer = lines[#lines]
+        assert.is_not_nil(footer:find("A always allow", 1, true))
+        assert.is_nil(footer:find("always deny", 1, true))
+        -- reject_always is not offered: D does nothing.
+        child.type_keys("D")
+        assert.same({}, child.lua_get("_G.responses"))
+        child.type_keys("A")
+        assert.same(
+            { { id = "ap-1", approved = true, choice = "allow_always" } },
+            child.lua_get("_G.responses")
+        )
+    end)
+
     it("the deny key responds with approved=false", function()
         child.lua([[
             _G.add("ap-1", "make")
@@ -118,13 +152,13 @@ describe("tend.approval.view", function()
             _G.view:show()
         ]])
         local lines = view_lines()
-        assert.is_true(vim.tbl_contains(lines, "command: make"))
+        assert.is_true(vim.tbl_contains(lines, "$ make"))
         assert.is_not_nil(lines[#lines]:find("1/2", 1, true))
 
         child.type_keys("n")
-        assert.is_true(vim.tbl_contains(view_lines(), "command: ls"))
+        assert.is_true(vim.tbl_contains(view_lines(), "$ ls"))
         child.type_keys("p")
-        assert.is_true(vim.tbl_contains(view_lines(), "command: make"))
+        assert.is_true(vim.tbl_contains(view_lines(), "$ make"))
     end)
 
     it("the hide key closes the float and keeps approvals pending", function()
@@ -180,15 +214,9 @@ describe("tend.approval.view", function()
                 approval_id = "ap-3",
                 session_id = "ses-1",
                 kind = "file_edit",
-                detail = {
-                    change_set_id = "cs-1",
-                    targets = {
-                        {
-                            uri = "a.go",
-                            base = { changedtick = 1 },
-                            diff = "@@ -1 +1 @@\n-old\n+new",
-                        },
-                    },
+                display = {
+                    title = "Edit a.go",
+                    diff = "@@ -1 +1 @@\n-old\n+new",
                 },
             })
             _G.view:show()

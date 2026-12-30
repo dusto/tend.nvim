@@ -23,18 +23,17 @@ describe("tend.daemon.versions", function()
     it(
         "requires the daemon version of the newest contract it relies on",
         function()
-            -- :TendSessionRename relies on session.rename (plugin_to_daemon
-            -- 0.25.0); a daemon that predates it (e.g. 0.24.0, which had
-            -- session.resume_seed but no rename) must be rejected at the
-            -- handshake, not fail later when the command first runs the missing
-            -- method.
+            -- The approval float renders only the daemon-built display
+            -- (plugin_to_daemon 0.33.0, G-0013); a daemon that predates it
+            -- (e.g. 0.32.0) must be rejected at the handshake rather than show
+            -- approvals with no content.
             assert.is_false(Versions.satisfies({
-                plugin_to_daemon = "0.24.0",
+                plugin_to_daemon = "0.32.0",
                 daemon_to_editor = "0.2.0",
                 daemon_to_client = "1.0.0",
             }))
             assert.is_true(Versions.satisfies({
-                plugin_to_daemon = "0.25.0",
+                plugin_to_daemon = "0.33.0",
                 daemon_to_editor = "0.2.0",
                 daemon_to_client = "1.0.0",
             }))
@@ -52,12 +51,12 @@ describe("tend.daemon.versions", function()
             -- "less". plugin_to_daemon is at the pin here so only daemon_to_client
             -- decides.
             assert.is_false(Versions.satisfies({
-                plugin_to_daemon = "0.25.0",
+                plugin_to_daemon = "0.33.0",
                 daemon_to_editor = "0.2.0",
                 daemon_to_client = "0.13.0",
             }))
             assert.is_true(Versions.satisfies({
-                plugin_to_daemon = "0.25.0",
+                plugin_to_daemon = "0.33.0",
                 daemon_to_editor = "0.2.0",
                 daemon_to_client = "1.0.0",
             }))

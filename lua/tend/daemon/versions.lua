@@ -12,8 +12,11 @@ local M = {}
 --- The minimum contract versions this plugin requires per method set.
 --- plugin_to_daemon 0.2.0 is the first version with task.*.
 M.REQUIRED = {
-    -- 0.25.0 added session.rename (+ SessionInfo.label), which :TendSessionRename
-    -- calls (0.16.0 added session.set_thought_level and the thought-level axis on
+    -- 0.33.0 added ApprovalSummary.display (the daemon-built approval
+    -- presentation, the only thing the approval float renders, G-0013) and
+    -- approval.respond's choice (A/D always allow/deny, G-0014). (0.25.0 added
+    -- session.rename (+ SessionInfo.label), which :TendSessionRename calls;
+    -- 0.16.0 added session.set_thought_level and the thought-level axis on
     -- SessionInfo, which the thought-level switcher uses; 0.15.0 added
     -- agent.prompt content blocks; 0.14.0 added slash.invoke; 0.13.0 added
     -- slash.complete; 0.12.0 added slash.list; 0.11.0 added provider.list; 0.10.0
@@ -21,7 +24,7 @@ M.REQUIRED = {
     -- 0.8.0 added session.list/claim; 0.6.0 added file.diff). Pin the highest
     -- contract this plugin relies on so an older daemon is rejected at the
     -- handshake, not mid-session when a command first runs a missing method.
-    plugin_to_daemon = "0.25.0",
+    plugin_to_daemon = "0.33.0",
     -- The plugin serves editor.open / editor.diff (daemon->editor 0.2.0); pin it
     -- so we never try to render a diff payload a too-old daemon cannot send. The
     -- plugin also serves the editor LSP surface (editor.current_buffer +
@@ -74,22 +77,6 @@ local function at_least(h, r)
         end
     end
     return true
-end
-
---- Whether the daemon's `set` version is at least `min` (same major). An
---- unreported or unparseable version is unknown, which counts as supported:
---- the caller falls back on the daemon's own rejection.
---- @param have table<string, string>|nil
---- @param set string
---- @param min string
---- @return boolean
-function M.supports(have, set, min)
-    local h = type(have) == "table" and parse_version(have[set]) or nil
-    local r = parse_version(min)
-    if not h or not r then
-        return true
-    end
-    return at_least(h, r)
 end
 
 --- Whether the daemon's reported versions satisfy every pinned set. Returns

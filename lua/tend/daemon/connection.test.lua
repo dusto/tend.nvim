@@ -92,7 +92,7 @@ describe("tend.daemon.connection", function()
             id = sent[1].id,
             result = {
                 versions = {
-                    plugin_to_daemon = plugin_version or "0.32.0",
+                    plugin_to_daemon = plugin_version or "0.33.0",
                     daemon_to_editor = "0.2.0",
                     daemon_to_client = "1.0.0",
                 },
@@ -268,7 +268,7 @@ describe("tend.daemon.connection", function()
         accept(h, "epoch-9")
         local info = conn:info()
         assert.equal("connected", info.status)
-        assert.equal("0.32.0", info.versions.plugin_to_daemon)
+        assert.equal("0.33.0", info.versions.plugin_to_daemon)
         assert.equal("epoch-9", info.daemon_epoch)
         assert.is_nil(info.version_mismatch)
     end)
@@ -345,21 +345,12 @@ describe("tend.daemon.connection", function()
         assert.is_true(vim.tbl_contains(kinds, "request:session.prompt"))
     end)
     describe("register surfaces compatibility", function()
-        it("omits surfaces for a daemon older than 0.32.0", function()
-            local h = harness()
-            local conn = new_conn(h)
-            conn:start()
-            local _, sent = accept(h, "epoch-1", nil, "0.31.0")
-            assert.is_nil(sent[2].params.surfaces)
-            assert.equal("connected", conn:status())
-        end)
-
         it("retries without surfaces when the daemon rejects them", function()
             local h = harness()
             local conn = new_conn(h)
             conn:start()
-            -- Claims 0.32.0 but its schema still rejects the field.
-            local _, sent = accept(h, "epoch-1", nil, "0.32.0", {
+            -- Claims a surfaces-aware version but its schema rejects the field.
+            local _, sent = accept(h, "epoch-1", nil, "0.33.0", {
                 code = ConnMod.ERR_INVALID_PARAMS,
                 message = "invalid params: unknown field surfaces",
             })
@@ -374,7 +365,7 @@ describe("tend.daemon.connection", function()
             local h = harness()
             local conn = new_conn(h)
             conn:start()
-            local _, sent = accept(h, "epoch-1", nil, "0.32.0", {
+            local _, sent = accept(h, "epoch-1", nil, "0.33.0", {
                 code = -32000,
                 message = "boom",
             })

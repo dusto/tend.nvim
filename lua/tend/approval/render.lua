@@ -1,10 +1,9 @@
---- Rendering of a pending approval's decision context into display lines.
+--- Rendering of a pending approval into display lines.
 ---
---- The approval payload is self-contained: it identifies the exact operation
---- and carries everything needed to decide — for a file edit, the per-target
---- unified diff and base revision; for a pane run, the command, cwd, and
---- environment. The diff preview renders straight from that payload, with no
---- daemon round trip.
+--- The daemon builds each approval's presentation (`display`: title, subtitle,
+--- context, risk, body, command, diff, choices) and every client renders only
+--- that, never the typed detail (G-0013 R2), so all surfaces show the same
+--- information. The diff paints with the usual diff highlights.
 ---
 --- render() returns the lines plus highlight marks (row + built-in highlight
 --- group) so a view can paint them as extmarks.
@@ -28,23 +27,6 @@ local function put(out, line, group)
     end
 end
 
---- A short display form of a file-edit base revision (changedtick for an open
---- buffer, truncated content hash for a closed file).
---- @param base table|nil
---- @return string
-local function base_label(base)
-    if type(base) ~= "table" then
-        return "?"
-    end
-    if base.changedtick ~= nil then
-        return "changedtick " .. tostring(base.changedtick)
-    end
-    if type(base.content_hash) == "string" then
-        return base.content_hash:sub(1, 12)
-    end
-    return "?"
-end
-
 --- The highlight group for one unified-diff line, or nil for context lines.
 --- @param line string
 --- @return string|nil
@@ -64,134 +46,6 @@ local function diff_group(line)
     return nil
 end
 
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_file_edit(out, detail)
-    for _, target in ipairs(detail.targets or {}) do
-        put(
-            out,
-            "── "
-                .. tostring(target.uri)
-                .. " · base "
-                .. base_label(target.base),
-            "Directory"
-        )
-        if type(target.diff) == "string" and target.diff ~= "" then
-            for _, line in
-                ipairs(vim.split(target.diff, "\n", { plain = true }))
-            do
-                put(out, line, diff_group(line))
-            end
-        end
-    end
-end
-
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_pane_run(out, detail)
-    put(out, "command: " .. tostring(detail.command))
-    put(out, "cwd: " .. tostring(detail.cwd))
-    if type(detail.env) == "table" and #detail.env > 0 then
-        put(out, "env: " .. table.concat(detail.env, " "))
-    end
-    put(out, "pane: " .. tostring(detail.pane_id))
-end
-
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_pane_open(out, detail)
-    put(out, "cwd: " .. tostring(detail.cwd))
-    if detail.workspace_id ~= nil then
-        put(out, "workspace: " .. tostring(detail.workspace_id))
-    end
-end
-
---- The path a file:// uri points at, or nil when it is not a file uri (so a
---- non-file requested_uri is compared verbatim rather than crashing uri_to_fname).
---- @param uri string
---- @return string|nil path
-local function file_uri_path(uri)
-    if type(uri) ~= "string" or uri:sub(1, 7) ~= "file://" then
-        return nil
-    end
-    return require("tend.uri").to_fname(uri)
-end
-
---- Render a filesystem_access approval as a read-consent decision, never a diff.
---- An outside-worktree read is a consent choice: the daemon resolved the path,
---- and the user is approving access to the RESOLVED target. So the resolved path
---- leads the prompt, "outside the worktree" is called out unmistakably, and the
---- requested uri is shown only when it resolves elsewhere (a symlink alias) so
---- the user consents to the real target, not the alias.
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_filesystem_access(out, detail)
-    local resolved = tostring(detail.resolved_path)
-    local operation = detail.mode == "diagnostics"
-            and ("read diagnostics for " .. resolved)
-        or ("read " .. resolved)
-    put(out, "Allow this session to " .. operation .. "?")
-    put(out, "outside the worktree", "WarningMsg")
-    if
-        detail.requested_uri ~= nil
-        and file_uri_path(detail.requested_uri) ~= resolved
-    then
-        put(out, "requested: " .. tostring(detail.requested_uri))
-    end
-    if type(detail.tool) == "string" and detail.tool ~= "" then
-        put(out, "tool: " .. detail.tool)
-    end
-end
-
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_code_action(out, detail)
-    put(out, "action: " .. tostring(detail.title))
-    put(out, "file: " .. tostring(detail.uri))
-end
-
---- Render a provider-native tool call (Claude's own Write/Edit/Bash). Stopgap
---- until the daemon-built display block lands (RFC-0003 Slice 4 deletes it):
---- the tool title and kind, then each input field, multi-line strings indented
---- on their own lines so a Write's content or a Bash command reads naturally.
---- @param out tend.approval.RenderOut
---- @param detail table
-local function render_agent_tool(out, detail)
-    put(out, "tool: " .. tostring(detail.title), "Directory")
-    if type(detail.tool_kind) == "string" and detail.tool_kind ~= "" then
-        put(out, "kind: " .. detail.tool_kind)
-    end
-    local input = detail.raw_input
-    if type(input) ~= "table" then
-        return
-    end
-    local keys = vim.tbl_keys(input)
-    table.sort(keys)
-    for _, key in ipairs(keys) do
-        local value = input[key]
-        if type(value) == "string" and value:find("\n", 1, true) then
-            put(out, key .. ":")
-            for _, line in ipairs(vim.split(value, "\n", { plain = true })) do
-                put(out, "  " .. line)
-            end
-        elseif type(value) == "table" then
-            put(out, key .. ": " .. vim.json.encode(value))
-        else
-            put(out, key .. ": " .. tostring(value))
-        end
-    end
-end
-
---- @type table<string, fun(out: tend.approval.RenderOut, detail: table)>
-local detail_renderers = {
-    file_edit = render_file_edit,
-    filesystem_access = render_filesystem_access,
-    pane_run = render_pane_run,
-    pane_open = render_pane_open,
-    code_action = render_code_action,
-    agent_tool = render_agent_tool,
-}
-
 --- Render one approval into display lines and highlight marks.
 --- @param approval tend.approval.Approval
 --- @return string[] lines
@@ -199,16 +53,21 @@ local detail_renderers = {
 function M.render(approval)
     --- @type tend.approval.RenderOut
     local out = { lines = {}, marks = {} }
-    put(out, approval.kind .. " · session " .. approval.session_id, "Title")
-    if type(approval.prompt) == "string" and approval.prompt ~= "" then
-        for _, line in
-            ipairs(vim.split(approval.prompt, "\n", { plain = true }))
-        do
-            put(out, line)
+    local d = approval.display or {}
+    local function each_line(text, group)
+        for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+            put(out, line, group)
         end
     end
-    if type(approval.expires_at) == "string" and approval.expires_at ~= "" then
-        put(out, "expires " .. approval.expires_at, "Comment")
+    each_line(d.title or approval.kind, "Title")
+    if type(d.subtitle) == "string" and d.subtitle ~= "" then
+        put(out, d.subtitle, "Comment")
+    end
+    if type(d.context) == "string" and d.context ~= "" then
+        put(out, "“" .. d.context .. "”", "Comment")
+    end
+    for _, risk in ipairs(d.risk or {}) do
+        put(out, "⚠ " .. risk, "WarningMsg")
     end
     if approval.error then
         put(out, "✗ " .. approval.error .. " (any key dismisses)", "ErrorMsg")
@@ -221,11 +80,16 @@ function M.render(approval)
         )
     end
     put(out, "")
-    local renderer = detail_renderers[approval.kind]
-    if renderer and type(approval.detail) == "table" then
-        renderer(out, approval.detail)
-    else
-        put(out, "(no decision context)")
+    for _, line in ipairs(d.body or {}) do
+        each_line(line)
+    end
+    if type(d.command) == "string" and d.command ~= "" then
+        each_line("$ " .. d.command, "Special")
+    end
+    if type(d.diff) == "string" and d.diff ~= "" then
+        for _, line in ipairs(vim.split(d.diff, "\n", { plain = true })) do
+            put(out, line, diff_group(line))
+        end
     end
     return out.lines, out.marks
 end

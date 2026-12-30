@@ -15,6 +15,8 @@
 --- @field prompt? string human-facing text from prompt.raise
 --- @field expires_at? string RFC3339 deadline from the gate envelope
 --- @field detail? table kind-specific decision context (the ApprovalDetail body)
+--- @field sent? boolean decision this client sent and is awaiting approval_resolved for
+--- @field error? string last respond failure, shown until dismissed
 
 --- @class tend.approval.Model
 --- @field private order tend.approval.Approval[]

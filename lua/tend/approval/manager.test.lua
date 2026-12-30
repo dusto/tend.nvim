@@ -162,29 +162,42 @@ describe("tend.approval.manager", function()
         assert.equal(1, view.shows)
     end)
 
-    it("respond approves and clears the pending approval", function()
-        local manager, view = new_manager()
-        local client, sent = bootstrapped(manager, {})
-        client:feed(frame({
-            jsonrpc = "2.0",
-            method = ManagerMod.METHOD_PROMPT_RAISE,
-            params = raise_params,
-        }))
-        manager:respond("ap-2", true)
-        local respond = sent[#sent]
-        assert.equal(ManagerMod.METHOD_RESPOND, respond.method)
-        assert.same({ approval_id = "ap-2", approved = true }, respond.params)
-        client:feed(frame({
-            jsonrpc = "2.0",
-            id = respond.id,
-            result = vim.empty_dict(),
-        }))
-        assert.equal(0, manager.model:count())
-        assert.is_true(view.refreshes > 0)
-    end)
+    it(
+        "respond approves but keeps the approval until approval_resolved",
+        function()
+            local manager, view = new_manager()
+            local client, sent = bootstrapped(manager, {})
+            client:feed(frame({
+                jsonrpc = "2.0",
+                method = ManagerMod.METHOD_PROMPT_RAISE,
+                params = raise_params,
+            }))
+            manager:respond("ap-2", true)
+            local respond = sent[#sent]
+            assert.equal(ManagerMod.METHOD_RESPOND, respond.method)
+            assert.same(
+                { approval_id = "ap-2", approved = true },
+                respond.params
+            )
+            client:feed(frame({
+                jsonrpc = "2.0",
+                id = respond.id,
+                result = vim.empty_dict(),
+            }))
+            -- G-0015 R1: our own successful respond does not remove it.
+            assert.equal(1, manager.model:count())
+            assert.is_true(manager.model:get("ap-2").sent)
+            assert.is_true(view.refreshes > 0)
+            manager:handle_event({
+                type = ManagerMod.EVENT_RESOLVED,
+                payload = { approval_id = "ap-2", approved = true },
+            })
+            assert.equal(0, manager.model:count())
+        end
+    )
 
-    it("a respond error is reported and the pending set re-synced", function()
-        local manager, _, errors = new_manager()
+    it("a respond error is pinned on the approval until dismissed", function()
+        local manager, view, errors = new_manager()
         local client, sent = bootstrapped(manager, {})
         client:feed(frame({
             jsonrpc = "2.0",
@@ -200,6 +213,15 @@ describe("tend.approval.manager", function()
         }))
         assert.equal(1, #errors)
         assert.is_not_nil(errors[1]:find("approval is stale", 1, true))
+        -- G-0015 R2: the failure stays visible on the approval, the float is
+        -- shown, and nothing re-syncs it away behind the user's back.
+        -- One show for the prompt.raise, one more to surface the failure.
+        assert.equal(2, view.shows)
+        assert.equal(ManagerMod.METHOD_RESPOND, sent[#sent].method)
+        local err = (manager.model:get("ap-2") or {}).error or ""
+        assert.is_not_nil(err:find("approval is stale", 1, true))
+        -- Dismissing re-syncs, which reconciles the stale approval away.
+        manager:dismiss("ap-2")
         local resync = sent[#sent]
         assert.equal(ManagerMod.METHOD_LIST, resync.method)
         client:feed(frame({
@@ -209,6 +231,63 @@ describe("tend.approval.manager", function()
         }))
         assert.equal(0, manager.model:count())
     end)
+
+    it(
+        "a stale id answered after a reconnect is reconciled on dismiss",
+        function()
+            local manager, view, errors = new_manager()
+            local client, sent = bootstrapped(manager, {
+                {
+                    approval_id = "ap-1",
+                    session_id = "ses-1",
+                    kind = "pane_open",
+                    detail = {
+                        kind = "pane_open",
+                        pane_open = { cwd = "/repo" },
+                    },
+                },
+            })
+            assert.equal(1, manager.model:count())
+            -- The connection drops; pending state is kept for the next bootstrap.
+            manager:disconnected()
+            assert.equal(1, manager.model:count())
+            -- Reconnect: the re-list was served just before the daemon evicted
+            -- the approval, so the snapshot still shows it and the user answers
+            -- an id that is already gone.
+            client, sent = bootstrapped(manager, {
+                {
+                    approval_id = "ap-1",
+                    session_id = "ses-1",
+                    kind = "pane_open",
+                    detail = {
+                        kind = "pane_open",
+                        pane_open = { cwd = "/repo" },
+                    },
+                },
+            })
+            manager:respond("ap-1", true)
+            client:feed(frame({
+                jsonrpc = "2.0",
+                id = sent[#sent].id,
+                error = {
+                    code = -32602,
+                    message = "approvals: unknown or already-resolved approval",
+                },
+            }))
+            assert.equal(1, #errors)
+            assert.is_not_nil(manager.model:get("ap-1").error)
+            assert.is_true(view.shows > 0)
+            manager:dismiss("ap-1")
+            local resync = sent[#sent]
+            assert.equal(ManagerMod.METHOD_LIST, resync.method)
+            client:feed(frame({
+                jsonrpc = "2.0",
+                id = resync.id,
+                result = { approvals = {} },
+            }))
+            assert.equal(0, manager.model:count())
+        end
+    )
 
     it("respond without a connection reports an error", function()
         local manager, _, errors = new_manager()

@@ -250,7 +250,22 @@ describe("daemon smoke", function()
         local respond = params("_G.daemon:calls_for('approval.respond')[1]")
         assert.equal("ap-1", respond.approval_id)
         assert.is_true(respond.approved)
-        -- The ack resolves the pending approval and the float closes.
+        -- The ack alone keeps the approval (marked sent); it leaves, and the
+        -- float closes, only on approval_resolved (G-0015 R1).
+        assert.is_true(wait_for([[vim.tbl_contains(
+                vim.api.nvim_buf_get_lines(_G.ctx.conn.approvals.view:bufnr(), 0, -1, false),
+                "✓ approved — waiting for the daemon"
+            )]]))
+        child.lua([[
+            _G.daemon:push_event({
+                stream_id = "workspace:ws-1",
+                seq = 1,
+                cursor_seq = 1,
+                kind = "event",
+                type = "approval_resolved",
+                payload = { session_id = "ses-1", approval_id = "ap-1", approved = true },
+            })
+        ]])
         assert.is_true(
             wait_for("_G.ctx.conn.approvals.view:is_open() == false")
         )

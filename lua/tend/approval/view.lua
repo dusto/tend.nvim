@@ -33,6 +33,7 @@ M.DEFAULT_KEYS = {
 --- @class tend.approval.View
 --- @field private model tend.approval.Model
 --- @field private respond fun(approval_id: string, approved: boolean)
+--- @field private dismiss fun(approval_id: string)
 --- @field private keys tend.approval.ViewKeys
 --- @field private buf integer|nil scratch buffer, created on first show
 --- @field private win integer|nil float window, nil while hidden
@@ -42,6 +43,7 @@ M.View = View
 
 --- @class tend.approval.ViewOpts
 --- @field respond fun(approval_id: string, approved: boolean)
+--- @field dismiss? fun(approval_id: string) a key pressed while a respond failure is shown
 --- @field keys? tend.approval.ViewKeys
 
 --- @param model tend.approval.Model
@@ -51,6 +53,7 @@ function View.new(model, opts)
     return setmetatable({
         model = model,
         respond = opts.respond,
+        dismiss = opts.dismiss or function() end,
         keys = vim.tbl_extend("force", M.DEFAULT_KEYS, opts.keys or {}),
         buf = nil,
         win = nil,
@@ -169,23 +172,47 @@ function View:ensure_buf()
 
     local k = self.keys
     BufHelpers.keymap_set(buf, "n", k.approve, function()
-        self:decide(true)
+        if not self:dismissed() then
+            self:decide(true)
+        end
     end, { desc = "Approval: approve" })
     BufHelpers.keymap_set(buf, "n", k.deny, function()
-        self:decide(false)
+        if not self:dismissed() then
+            self:decide(false)
+        end
     end, { desc = "Approval: deny" })
     BufHelpers.keymap_set(buf, "n", k.next, function()
-        self.model:cycle(1)
-        self:render()
+        if not self:dismissed() then
+            self.model:cycle(1)
+            self:render()
+        end
     end, { desc = "Approval: focus next" })
     BufHelpers.keymap_set(buf, "n", k.prev, function()
-        self.model:cycle(-1)
-        self:render()
+        if not self:dismissed() then
+            self.model:cycle(-1)
+            self:render()
+        end
     end, { desc = "Approval: focus previous" })
     BufHelpers.keymap_set(buf, "n", k.hide, function()
+        self:dismissed()
         self:hide()
     end, { desc = "Approval: hide (stays pending)" })
     return buf
+end
+
+--- @private
+--- A key pressed while the focused approval shows a respond failure only
+--- dismisses it (G-0015 R2). Returns true when the key was consumed that way.
+--- @return boolean
+function View:dismissed()
+    local approval = self.model:focused()
+    if approval and approval.error then
+        approval.error = nil
+        self.dismiss(approval.approval_id)
+        self:refresh()
+        return true
+    end
+    return false
 end
 
 --- @private

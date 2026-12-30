@@ -9,8 +9,11 @@
 --- daemon-side TTL expiry) clears the entry. sync() rebuilds the pending set
 --- from approval.list — the durable snapshot — and bootstrap() runs it per
 --- connection, so a reconnect recovers approvals raised while detached. Responses
---- go through approval.respond; the daemon re-verifies freshness on respond, so a
---- stale/conflict error is reported and the set re-synced rather than retried.
+--- go through approval.respond. An approval leaves the set only on
+--- approval_resolved or an approval.list sync, never because our own respond
+--- returned (G-0015 R1): a successful respond marks it "sent" until the event
+--- arrives. A failed respond is pinned on the approval and shown in the float
+--- until the user dismisses it, which re-syncs (G-0015 R2).
 ---
 --- (handle_prompt still accepts a prompt.raise of kind "approval" for backward
 --- compatibility, but daemon >= 1.0.0 no longer raises approvals that way — it is
@@ -109,6 +112,9 @@ function Manager.new(opts)
             respond = function(approval_id, approved)
                 self:respond(approval_id, approved)
             end,
+            dismiss = function(approval_id)
+                self:dismiss(approval_id)
+            end,
         }) --[[@as tend.approval.ViewSurface]]
     return self
 end
@@ -201,9 +207,10 @@ function Manager:sync(cb, opts)
     end)
 end
 
---- Resolve a pending approval via approval.respond. On error the failure is
---- reported and the pending set re-synced (the approval may be stale, expired,
---- or superseded); the daemon decides, we never retry.
+--- Resolve a pending approval via approval.respond. Success marks the approval
+--- sent; it leaves only when approval_resolved arrives. On error the failure is
+--- reported and pinned on the approval, and the float is shown so it cannot be
+--- missed; the daemon decides, we never retry.
 --- @param approval_id string
 --- @param approved boolean
 function Manager:respond(approval_id, approved)
@@ -216,15 +223,33 @@ function Manager:respond(approval_id, approved)
         approval_id = approval_id,
         approved = approved,
     }, function(err)
+        local approval = self.model:get(approval_id)
         if err then
-            self.on_error("tend.approval: respond failed: " .. err.message)
-            self:sync()
+            local msg = "tend.approval: respond failed: " .. err.message
+            self.on_error(msg)
+            if approval then
+                approval.error = msg
+                approval.sent = nil
+                self.view:show()
+            end
             return
         end
-        if self.model:resolve(approval_id) then
+        if approval then
+            approval.sent = approved
             self.view:refresh()
         end
     end)
+end
+
+--- The user dismissed a respond failure: clear it and re-sync, so a stale or
+--- already-resolved approval is reconciled away.
+--- @param approval_id string
+function Manager:dismiss(approval_id)
+    local approval = self.model:get(approval_id)
+    if approval then
+        approval.error = nil
+    end
+    self:sync()
 end
 
 --- @private

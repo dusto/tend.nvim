@@ -83,12 +83,15 @@ local M = {}
 --- @field current_thought_level_id? string
 --- @field available_thought_levels? tend.commands.SessionOption[]
 
---- One entry in the deliver-task picker: either an existing session to deliver
---- to, or the synthetic "start a new session" choice (session unset). Wrapping
---- keeps the picker list a single honest type rather than mixing a sentinel into
---- the session list.
+--- One entry in the deliver-task picker: an existing session to deliver to, a
+--- daemon provider to start a new session on, or an inert hint (no providers
+--- enabled). Exactly one field is set. Wrapping keeps the picker list a single
+--- honest type rather than mixing sentinels into the session list.
 --- @class tend.commands.DeliverTarget
---- @field session? tend.commands.SessionInfo the existing session, unset for "new"
+--- @field session? tend.commands.SessionInfo an existing session to deliver to
+--- @field provider_id? string start a new session on this provider
+--- @field running? boolean the provider already has a running process
+--- @field hint? string inert explanatory row
 
 --- @alias tend.commands.SubmitInput fun(prompt: string): boolean
 --- @alias tend.commands.WidgetFactory fun(on_submit: tend.commands.SubmitInput, on_switch: fun(), controls: tend.ui.ChatWidget.Controls, slash: tend.ui.SlashSource, files: tend.ui.FileSource): tend.ui.ChatWidget
@@ -793,11 +796,15 @@ function Context:register_commands()
             "connect",
             "Connect to tendd and open the cwd workspace",
         },
-        { "TendTaskNew", "task_new", "Create a task and make it current" },
         {
             "TendTaskPick",
             "task_pick",
             "Pick a task and delegate it to a session",
+        },
+        {
+            "TendTaskDelegate",
+            "task_delegate",
+            "Delegate the current task to a session",
         },
         { "TendClaim", "claim", "Claim the current task" },
         { "TendProvider", "provider_pick", "Pick the ACP provider" },
@@ -892,6 +899,29 @@ function Context:register_commands()
         end
     end, {
         desc = "Add the current buffer's diagnostics to the next turn's context",
+    })
+
+    -- :TendTaskNew takes a range so a visual selection prefills the form.
+    vim.api.nvim_create_user_command("TendTaskNew", function(cmd)
+        local selection = nil
+        if cmd.range > 0 then
+            selection = {
+                lines = vim.api.nvim_buf_get_lines(
+                    0,
+                    cmd.line1 - 1,
+                    cmd.line2,
+                    false
+                ),
+                path = vim.api.nvim_buf_get_name(0),
+                line1 = cmd.line1,
+                line2 = cmd.line2,
+                filetype = vim.bo.filetype,
+            }
+        end
+        self:task_new({ selection = selection })
+    end, {
+        desc = "Create a task and make it current (a selection prefills it)",
+        range = true,
     })
 
     -- :TendMemoryWrite takes a range so a visual selection prefills the note
@@ -1047,17 +1077,22 @@ end
 --- collects the full ticket (title, description, acceptance criteria, labels,
 --- priority) so a delegated agent has real context, not just a title. Only the
 --- title is required; blank optional fields are omitted from the request (the
---- daemon ignores fields a provider does not support).
-function Context:task_new()
+--- daemon ignores fields a provider does not support). A selection (from
+--- `:[range]TendTaskNew`) prefills the title and description. `<C-d>` in the
+--- form creates the task and then opens the delegate picker for it.
+--- @param opts? { selection?: tend.ui.TaskForm.Selection }
+function Context:task_new(opts)
     local ws = self:need_workspace()
     if not ws then
         return
     end
+    local selection = opts and opts.selection
     self.task_form.open({
+        prefill = selection and TaskForm.prefill_from_selection(selection),
         on_invalid = function(reason)
             report("tend: " .. reason)
         end,
-        on_submit = function(fields)
+        on_submit = function(fields, submit)
             local params = {
                 workspace_id = ws.workspace_id,
                 title = fields.title,
@@ -1077,6 +1112,9 @@ function Context:task_new()
             self:call("task.create", params, function(task)
                 self.task = task
                 info("tend: created task " .. task.ref.id)
+                if submit and submit.delegate then
+                    self:deliver_task(task)
+                end
             end)
         end,
     })
@@ -1137,6 +1175,14 @@ function Context:task_pick()
             self:deliver_task(task)
         end)
     end)
+end
+
+--- Delegate the current task (no re-pick): open the delegate picker for it.
+function Context:task_delegate()
+    local task = self:need_task()
+    if task then
+        self:deliver_task(task)
+    end
 end
 
 --- Search the workspace's memories and view one: prompt for a query (or take it
@@ -1252,7 +1298,7 @@ end
 --- @return table|nil task
 function Context:need_task()
     if not self.task then
-        report("tend: no current task; run :TendTaskPick or :TendTaskNew")
+        report("tend: no current task; run :TendTaskNew or :TendTaskPick")
         return nil
     end
     return self.task
@@ -1291,19 +1337,31 @@ function Context:list_providers(cb)
     if not ws then
         return
     end
-    self:call(
+    self:fetch_enabled_providers(ws, function(enabled)
+        if #enabled == 0 then
+            report("tend: no enabled providers on the daemon")
+            return
+        end
+        cb(enabled)
+    end)
+end
+
+--- @private
+--- Fetch the workspace's enabled providers (provider.list) and always pass them
+--- to cb — empty when none are enabled or the request fails, so callers that can
+--- still offer other choices (the delegate picker) never dead-end.
+--- @param ws table api.WorkspaceInfo
+--- @param cb fun(providers: table[]) api.ProviderInfo[] (enabled only)
+function Context:fetch_enabled_providers(ws, cb)
+    self.conn:request(
         "provider.list",
         { workspace_id = ws.workspace_id },
-        function(result)
+        function(err, result)
             local enabled = {}
-            for _, p in ipairs(result.providers or {}) do
+            for _, p in ipairs(not err and result.providers or {}) do
                 if p.enabled then
                     table.insert(enabled, p)
                 end
-            end
-            if #enabled == 0 then
-                report("tend: no enabled providers on the daemon")
-                return
             end
             cb(enabled)
         end
@@ -2004,43 +2062,83 @@ function Context:stop_generation()
 end
 
 --- @private
---- Hand a task to a session: list the workspace's sessions and offer them
---- alongside a "new session" target. Picking an existing session delivers the
---- task to it as a prompt turn; picking "new session" starts a fresh session
---- bound to the task. The target becomes the focused session for follow-up
---- |:TendChat|. Offered even when no sessions exist (new session is always a
---- choice), so it does not dead-end like |:TendSessionAttach|.
+--- Build the delegate picker's options: one "new session" target per enabled
+--- daemon provider (the sticky default first), then the existing sessions. With
+--- no enabled providers an inert hint row stands in, so existing sessions stay
+--- reachable instead of the pick failing.
+--- @param providers table[] api.ProviderInfo[] (enabled only)
+--- @param sessions tend.commands.SessionInfo[]
+--- @param default? string the sticky default provider id
+--- @return tend.commands.DeliverTarget[]
+local function deliver_options(providers, sessions, default)
+    --- @type tend.commands.DeliverTarget[]
+    local options = {}
+    for _, p in ipairs(providers) do
+        local target = {
+            provider_id = p.provider_id,
+            running = (p.running or 0) > 0,
+        }
+        if p.provider_id == default then
+            table.insert(options, 1, target)
+        else
+            table.insert(options, target)
+        end
+    end
+    if #options == 0 then
+        table.insert(options, {
+            hint = "(no providers enabled — see daemon.providers)",
+        })
+    end
+    for _, s in ipairs(sessions) do
+        table.insert(options, { session = s })
+    end
+    return options
+end
+
+--- @private
+--- Hand a task to a session: list the workspace's sessions and enabled daemon
+--- providers together and offer a "new session" target per provider ahead of
+--- the existing sessions. Picking an existing session delivers the task to it
+--- as a prompt turn; picking a provider starts a fresh session on it, bound to
+--- the task, and makes that provider the sticky default. The target becomes the
+--- focused session for follow-up |:TendChat|.
 --- @param task table api.Task
 function Context:deliver_task(task)
-    local ws = self.workspace
-    local params = ws and { workspace_id = ws.workspace_id } or {}
-    self:call("session.list", params, function(result)
-        --- @type tend.commands.SessionInfo[]
-        local sessions = result.sessions or {}
-        -- Each option wraps either a session or the synthetic "new session"
-        -- choice (leading the list so it is always reachable, including when no
-        -- sessions are running). Wrapping keeps the list one honest type, so the
-        -- picked target narrows on its `session` field with no cast.
-        --- @type tend.commands.DeliverTarget[]
-        local options = { { session = nil } }
-        for _, s in ipairs(sessions) do
-            table.insert(options, { session = s })
+    local ws = self:need_workspace()
+    if not ws then
+        return
+    end
+    local sessions, providers
+    local function ready()
+        if not sessions or not providers then
+            return
         end
+        local options = deliver_options(providers, sessions, self.provider_id)
         vim.ui.select(options, {
             prompt = "Deliver " .. task.ref.id .. " to",
             format_item = function(o)
                 if o.session then
                     return session_label(o.session)
+                elseif o.provider_id then
+                    local label = "+ New session · " .. o.provider_id
+                    if o.provider_id == self.provider_id then
+                        label = label .. " (default)"
+                    end
+                    if o.running then
+                        label = label .. " (running)"
+                    end
+                    return label
                 end
-                return "+ New session"
+                return o.hint
             end,
         }, function(choice)
-            if not choice then
+            if not choice or choice.hint then
                 return
             end
             local session_info = choice.session
             if not session_info then
-                self:start_session_for_task(task)
+                self.provider_id = choice.provider_id
+                self:start_session_for_task(task, choice.provider_id)
             else
                 local session = self:focus_session(session_info)
                 self:show_session(session, false)
@@ -2053,21 +2151,23 @@ function Context:deliver_task(task)
                 )
             end
         end)
+    end
+    self:call("session.list", { workspace_id = ws.workspace_id }, function(r)
+        sessions = r.sessions or {}
+        ready()
+    end)
+    self:fetch_enabled_providers(ws, function(enabled)
+        providers = enabled
+        ready()
     end)
 end
 
 --- @private
---- Start a new session bound to a task (provider from |:TendProvider| or the
---- first configured one), focus it, and hand it the task as its first turn.
+--- Start a new session on provider bound to a task, focus it, and hand it the
+--- task as its first turn.
 --- @param task table api.Task
-function Context:start_session_for_task(task)
-    local provider = self.provider_id or self.providers[1]
-    if not provider then
-        report(
-            "tend: no provider; run :TendProvider or configure daemon.providers"
-        )
-        return
-    end
+--- @param provider string
+function Context:start_session_for_task(task, provider)
     self:start_session(provider, task, function(session)
         self:show_session(session, false)
         self:prompt_turn(task_prompt(task))

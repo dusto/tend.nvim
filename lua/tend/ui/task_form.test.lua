@@ -142,6 +142,38 @@ describe("tend.ui.task_form", function()
             end
         )
 
+        it("submit creates only; submit_delegate asks to delegate", function()
+            local got = {}
+            local prefill = { title = "Ship it" }
+            local h = open({
+                prefill = prefill,
+                on_submit = function(_, submit)
+                    table.insert(got, submit.delegate)
+                end,
+            })
+            h.submit()
+            h = open({
+                prefill = prefill,
+                on_submit = function(_, submit)
+                    table.insert(got, submit.delegate)
+                end,
+            })
+            h.submit_delegate()
+            assert.same({ false, true }, got)
+        end)
+
+        it("writes the prefill into the form", function()
+            local h = open({
+                prefill = { title = "T", description = "a\nb" },
+                on_submit = function() end,
+            })
+            local f =
+                TaskForm.parse(vim.api.nvim_buf_get_lines(h.buf, 0, -1, false))
+            assert.equal("T", f.title)
+            assert.equal("a\nb", f.description)
+            h.cancel()
+        end)
+
         it("cancel closes the form and calls on_cancel", function()
             local cancelled = false
             local h = open({
@@ -153,6 +185,79 @@ describe("tend.ui.task_form", function()
             h.cancel()
             assert.is_true(cancelled)
             assert.is_false(vim.api.nvim_win_is_valid(h.win))
+        end)
+    end)
+
+    describe("prefill_from_selection", function()
+        local function sel(lines, ft)
+            return {
+                lines = lines,
+                path = "notes/scratch.lua",
+                line1 = 3,
+                line2 = 2 + #lines,
+                filetype = ft or "lua",
+            }
+        end
+
+        it("a single short line is the title only", function()
+            assert.same(
+                { title = "Retry on 5xx", description = "" },
+                TaskForm.prefill_from_selection(sel({ "- [ ] Retry on 5xx" }))
+            )
+        end)
+
+        it("strips heading/list/checkbox markers from the title", function()
+            for _, line in ipairs({
+                "## Retry",
+                "  * Retry",
+                "1. Retry",
+                "- [x] Retry",
+            }) do
+                local p = TaskForm.prefill_from_selection(
+                    sel({ "", line, "more" }, "markdown")
+                )
+                assert.equal("Retry", p.title)
+            end
+        end)
+
+        it("truncates long titles", function()
+            local p =
+                TaskForm.prefill_from_selection(sel({ string.rep("x", 100) }))
+            assert.equal(72, vim.fn.strchars(p.title))
+            assert.is_true(vim.endswith(p.title, "…"))
+            assert.is_not.equal("", p.description)
+        end)
+
+        it("fences non-markdown bodies and adds a Source footer", function()
+            local p = TaskForm.prefill_from_selection(
+                sel({ "local a = 1", "return a" })
+            )
+            assert.equal("local a = 1", p.title)
+            assert.equal(
+                "```lua\nlocal a = 1\nreturn a\n```\n\nSource: notes/scratch.lua:3-4",
+                p.description
+            )
+        end)
+
+        it(
+            "leaves markdown unfenced and omits the footer when unnamed",
+            function()
+                local s = sel({ "# Idea", "body" }, "markdown")
+                s.path = ""
+                local p = TaskForm.prefill_from_selection(s)
+                assert.equal("# Idea\nbody", p.description)
+            end
+        )
+
+        it("the footer is ordinary, editable description text", function()
+            local p =
+                TaskForm.prefill_from_selection(sel({ "a", "b" }, "markdown"))
+            local lines = TaskForm.template(p)
+            -- Deleting the footer line in the form drops it from the field.
+            local kept = vim.tbl_filter(function(l)
+                return not l:find("^Source:")
+            end, lines)
+            assert.equal("a\nb", TaskForm.parse(kept).description)
         end)
     end)
 end)

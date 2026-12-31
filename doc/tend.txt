@@ -1146,23 +1146,39 @@ a task is delegated to the session (see |:TendTaskPick|).
   containing the current working directory. Run this first.
 
                                                           *:TendTaskNew*
-:TendTaskNew
+:[range]TendTaskNew
   Open an authoring form to create a task in the workspace's task provider,
-  and make it the current task. The form is an editable float with a
+  and make it the current task. With a range (e.g. a visual selection) the
+  form is prefilled: the title is the first non-blank selected line with
+  markdown heading/list/checkbox markers stripped (cut to 72 characters), and
+  the description is the selection — fenced with the buffer's filetype unless
+  it is markdown — followed by an informational `Source: path:l1-l2` line you
+  may delete. A single short line fills only the title. The form is an editable float with a
   markdown-headed section per field — title, description, acceptance
   criteria, labels (comma-separated), and priority (0-4) — so a delegated
   agent gets a complete ticket, not just a title. Only the title is
   required; blank fields are omitted (a provider ignores any it does not
   support). The form rests in normal mode: press `i`/`a` to edit a field,
-  `<C-s>` to submit (works while editing too), and `q` or `<Esc>` to cancel.
+  `<C-s>` to create the task, `<C-d>` to create it and open the delegate
+  picker (see |:TendTaskPick|) right away — both work while editing too — and
+  `q` or `<Esc>` to cancel.
 
                                                           *:TendTaskPick*
 :TendTaskPick
-  Pick a task from the workspace's task list and delegate it: choose a
-  target — a new session or a running one — and the task is handed to that
-  session as a prompt turn. The target becomes the focused session (see
-  |:TendSessionAttach|) for follow-up |:TendChat|. "New session" is always
-  offered, so this works even with no sessions running.
+  Pick a task from the workspace's task list and delegate it. The delegate
+  picker lists `+ New session · <provider>` for each provider the daemon has
+  enabled — the default provider first, marked `(default)`; providers with a
+  running process are marked `(running)` — followed by the running sessions.
+  The task is handed to the chosen target as a prompt turn, and the target
+  becomes the focused session (see |:TendSessionAttach|) for follow-up
+  |:TendChat|. The provider you pick becomes the default for next time, so
+  |:TendProvider| is never a prerequisite. If no providers are enabled, the
+  running sessions are still offered.
+
+                                                      *:TendTaskDelegate*
+:TendTaskDelegate
+  Open the delegate picker (see |:TendTaskPick|) for the current task,
+  without picking it again — e.g. after creating it with `<C-s>`.
 
                                                           *:TendClaim*
 :TendClaim
@@ -1170,8 +1186,8 @@ a task is delegated to the session (see |:TendTaskPick|).
 
                                                           *:TendProvider*
 :TendProvider
-  Pick the ACP provider (from `daemon.providers`) used as the default for
-  new sessions.
+  Pick the daemon-enabled ACP provider used as the default for new sessions.
+  Optional: picking a provider in the delegate picker sets it too.
 
                                                           *:TendPersona*
 :TendPersona

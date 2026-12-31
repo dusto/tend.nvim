@@ -78,9 +78,12 @@ driven by them; `:help tend-daemon` has the full reference.
    surface as **approvals** — a diff or command you approve or deny in place
    (`:TendApprove` re-lists pending ones). Review a change set with `:TendDiff`
    / `:TendOpenChanges`.
-4. **Optional task tracking.** `:TendTaskNew` authors a task; `:TendTaskPick`
-   associates it with a new or running session (no task is required to approve
-   edits).
+4. **Optional task tracking.** Select text and run `:'<,'>TendTaskNew` to get a
+   prefilled task form: `<C-s>` creates it, `<C-d>` creates it and opens the
+   delegate picker, which lists `+ New session · <provider>` for each enabled
+   provider plus the running sessions. `:TendTaskDelegate` delegates the current
+   task later; `:TendTaskPick` picks one from the backlog. No task is required to
+   approve edits.
 
 Other surfaces: `:TendSessionAttach` (`<localLeader>S`, switch focused session),
 `:TendSessionDisconnect` (detach locally while keeping the daemon session alive),

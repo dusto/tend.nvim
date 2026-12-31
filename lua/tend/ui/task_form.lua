@@ -2,7 +2,8 @@
 --- vim.ui.input prompt could not carry the real ticket context a delegated agent
 --- needs, so this collects title, description, acceptance criteria, labels, and
 --- priority in an editable float: markdown `#` headings delimit the fields, the
---- user fills the bodies, and `<C-s>` submits (`q`/`<Esc>` cancels).
+--- user fills the bodies, and `<C-s>` creates (`<C-d>` creates and delegates;
+--- `q`/`<Esc>` cancels). A visual selection can prefill title and description.
 ---
 --- The parser is pure (buffer lines -> fields), so it is unit-testable without a
 --- window; open() is the thin UI wrapper. Only the title is required; the daemon
@@ -40,15 +41,84 @@ local function field_for(heading)
     return nil
 end
 
---- The blank form template: a markdown-headed section per field.
+--- @class tend.ui.TaskForm.Prefill
+--- @field title? string
+--- @field description? string
+
+--- @class tend.ui.TaskForm.Selection
+--- @field lines string[] the selected buffer lines
+--- @field path string buffer path ("" for an unnamed buffer)
+--- @field line1 integer
+--- @field line2 integer
+--- @field filetype string
+
+local TITLE_MAX = 72
+
+--- Derive a title and description from a visual selection. The title is the
+--- first non-blank line with markdown heading/list/checkbox markers stripped,
+--- cut to TITLE_MAX. A single short line is the title only. Otherwise the
+--- description is the selection (fenced with the filetype unless markdown)
+--- plus an informational `Source:` footer the user may delete in the form —
+--- plain text, since the source is often a scratch file that will not last.
+--- @param sel tend.ui.TaskForm.Selection
+--- @return tend.ui.TaskForm.Prefill
+function M.prefill_from_selection(sel)
+    local first = ""
+    for _, line in ipairs(sel.lines) do
+        if vim.trim(line) ~= "" then
+            first = line
+            break
+        end
+    end
+    local title = vim.trim(
+        first
+            :gsub("^%s*#+%s+", "")
+            :gsub("^%s*[-*+]%s+", "")
+            :gsub("^%s*%d+[.)]%s+", "")
+            :gsub("^%[[ xX]%]%s+", "")
+    )
+    local short = vim.fn.strchars(title) <= TITLE_MAX
+    if not short then
+        title = vim.fn.strcharpart(title, 0, TITLE_MAX - 1) .. "…"
+    end
+    if #sel.lines == 1 and short then
+        return { title = title, description = "" }
+    end
+
+    local body = table.concat(sel.lines, "\n")
+    local ft = sel.filetype or ""
+    if ft ~= "" and ft ~= "markdown" then
+        body = "```" .. ft .. "\n" .. body .. "\n```"
+    end
+    if sel.path ~= "" then
+        body = body
+            .. "\n\nSource: "
+            .. vim.fn.fnamemodify(sel.path, ":~:.")
+            .. ":"
+            .. sel.line1
+            .. "-"
+            .. sel.line2
+    end
+    return { title = title, description = body }
+end
+
+--- The form template: a markdown-headed section per field, with any prefill
+--- written in under its heading.
+--- @param prefill? tend.ui.TaskForm.Prefill
 --- @return string[] lines
-function M.template()
-    return {
-        "# Title",
-        "",
-        "",
-        "# Description",
-        "",
+function M.template(prefill)
+    prefill = prefill or {}
+    local function body(text)
+        if not text or text == "" then
+            return { "" }
+        end
+        return vim.split(text, "\n", { plain = true })
+    end
+    local lines = { "# Title" }
+    vim.list_extend(lines, body(prefill.title))
+    vim.list_extend(lines, { "", "# Description" })
+    vim.list_extend(lines, body(prefill.description))
+    vim.list_extend(lines, {
         "",
         "# Acceptance criteria",
         "",
@@ -59,7 +129,8 @@ function M.template()
         "# Priority (0-4, blank to omit)",
         "",
         "",
-    }
+    })
+    return lines
 end
 
 --- Parse form buffer lines into task fields. Each `# Heading` starts a section;
@@ -109,11 +180,13 @@ end
 --- @class tend.ui.TaskForm.Handle
 --- @field buf integer
 --- @field win integer
---- @field submit fun() parse the buffer and submit, or reject an empty title
+--- @field submit fun() parse the buffer and create, or reject an empty title
+--- @field submit_delegate fun() like submit, then delegate the created task
 --- @field cancel fun() close without submitting
 
 --- @class tend.ui.TaskForm.Opts
---- @field on_submit fun(fields: tend.ui.TaskForm.Fields) called with a valid form
+--- @field on_submit fun(fields: tend.ui.TaskForm.Fields, submit: { delegate: boolean }) called with a valid form
+--- @field prefill? tend.ui.TaskForm.Prefill initial title/description bodies
 --- @field on_invalid? fun(reason: string) called when submit is rejected (no title)
 --- @field on_cancel? fun()
 
@@ -125,11 +198,12 @@ function M.open(opts)
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].filetype = "markdown"
     vim.bo[buf].bufhidden = "wipe"
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.template())
+    local lines = M.template(opts.prefill)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     pcall(vim.treesitter.start, buf, "markdown")
 
     local width = math.floor(vim.o.columns * 0.6)
-    local height = math.min(#M.template() + 2, math.floor(vim.o.lines * 0.8))
+    local height = math.min(#lines + 2, math.floor(vim.o.lines * 0.8))
     local win = vim.api.nvim_open_win(buf, true, {
         relative = "editor",
         width = width,
@@ -138,7 +212,7 @@ function M.open(opts)
         col = math.floor((vim.o.columns - width) / 2),
         style = "minimal",
         border = "rounded",
-        title = " New task  (<C-s> submit · q cancel) ",
+        title = " New task  (<C-s> create · <C-d> create & delegate · q cancel) ",
         title_pos = "center",
     })
     vim.wo[win][0].wrap = true
@@ -162,7 +236,7 @@ function M.open(opts)
         end
     end
 
-    local function submit()
+    local function submit(delegate)
         if not vim.api.nvim_buf_is_valid(buf) then
             return
         end
@@ -174,14 +248,27 @@ function M.open(opts)
             return
         end
         close()
-        opts.on_submit(fields)
+        opts.on_submit(fields, { delegate = delegate == true })
+    end
+    local function create()
+        submit(false)
+    end
+    local function create_delegate()
+        submit(true)
     end
 
     --- @type tend.ui.TaskForm.Handle
-    local handle = { buf = buf, win = win, submit = submit, cancel = cancel }
+    local handle = {
+        buf = buf,
+        win = win,
+        submit = create,
+        submit_delegate = create_delegate,
+        cancel = cancel,
+    }
 
     for _, mode in ipairs({ "n", "i" }) do
-        BufHelpers.keymap_set(buf, mode, "<C-s>", submit)
+        BufHelpers.keymap_set(buf, mode, "<C-s>", create)
+        BufHelpers.keymap_set(buf, mode, "<C-d>", create_delegate)
     end
     BufHelpers.keymap_set(buf, "n", "q", cancel)
     BufHelpers.keymap_set(buf, "n", "<Esc>", cancel)

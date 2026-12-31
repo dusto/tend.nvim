@@ -279,6 +279,7 @@ describe("tend.commands", function()
             "TendConnect",
             "TendTaskNew",
             "TendTaskPick",
+            "TendTaskDelegate",
             "TendClaim",
             "TendProvider",
             "TendPersona",
@@ -614,6 +615,105 @@ describe("tend.commands", function()
         )
     end)
 
+    it("TendTaskNew prefills the form from a selection range", function()
+        child.lua([[
+            _G.give_workspace()
+            local buf = vim.api.nvim_get_current_buf()
+            vim.api.nvim_buf_set_name(buf, vim.fn.getcwd() .. "/scratch.py")
+            vim.bo[buf].filetype = "python"
+            vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+                "x = 1",
+                "# retry on 5xx",
+                "pass",
+            })
+            vim.cmd("2,3TendTaskNew")
+        ]])
+        assert.same({
+            title = "retry on 5xx",
+            description = "```python\n# retry on 5xx\npass\n```\n\nSource: scratch.py:2-3",
+        }, child.lua_get("_G.form_opts.prefill"))
+    end)
+
+    it("bare TendTaskNew opens a blank form", function()
+        child.lua([[
+            _G.give_workspace()
+            vim.cmd("TendTaskNew")
+        ]])
+        assert.is_true(child.lua_get("_G.form_opts.prefill == nil"))
+    end)
+
+    --- Submit a titled form via :TendTaskNew, delegating or not.
+    local function create_task(delegate)
+        child.lua(([[
+            _G.give_workspace()
+            _G.replies["task.create"] = {
+                result = {
+                    ref = { provider = "beads", workspace_id = "ws-1", id = "t-9" },
+                    title = "t",
+                    status = "open",
+                },
+            }
+            _G.replies["session.list"] = { result = { sessions = {} } }
+            _G.replies["agent.start"] = {
+                result = { session_id = "ses-N", stream_id = "str-N", status = "idle" },
+            }
+            _G.ui_choice = 1
+            vim.cmd("TendTaskNew")
+            _G.form_opts.on_submit({
+                title = "t", description = "", acceptance_criteria = "",
+                priority = "", labels = {},
+            }, { delegate = %s })
+        ]]):format(tostring(delegate)))
+    end
+
+    it("TendTaskNew create-only does not open the delegate picker", function()
+        create_task(false)
+        local sent = calls()
+        assert.equal(1, #sent)
+        assert.equal("task.create", sent[1].method)
+        assert.equal("t-9", child.lua_get("_G.ctx.task.ref.id"))
+    end)
+
+    it("TendTaskNew create & delegate hands the task to a session", function()
+        create_task(true)
+        local sent = calls()
+        assert.equal("task.create", sent[1].method)
+        assert.equal("session.list", sent[2].method)
+        local start = find_call(sent, "agent.start")
+        assert.equal("t-9", start.params.task.id)
+        assert.equal("codex", start.params.provider_id)
+    end)
+
+    it(
+        "TendTaskDelegate delegates the current task without a re-pick",
+        function()
+            child.lua([[
+            _G.give_workspace()
+            _G.give_task()
+            _G.replies["session.list"] = { result = { sessions = {} } }
+            _G.replies["agent.start"] = {
+                result = { session_id = "ses-N", stream_id = "str-N", status = "idle" },
+            }
+            _G.ui_choice = 1
+            vim.cmd("TendTaskDelegate")
+        ]])
+            local sent = calls()
+            for _, c in ipairs(sent) do
+                assert.is_not.equal("task.list", c.method)
+            end
+            assert.equal("t-1", find_call(sent, "agent.start").params.task.id)
+        end
+    )
+
+    it("TendTaskDelegate without a current task reports", function()
+        child.lua([[
+            _G.give_workspace()
+            vim.cmd("TendTaskDelegate")
+        ]])
+        assert.same({}, calls())
+        assert.is_not_nil(last_notice().msg:find("TendTaskNew", 1, true))
+    end)
+
     it("TendTaskNew requires a workspace", function()
         child.lua([[vim.cmd("TendTaskNew")]])
         assert.same({}, calls())
@@ -715,21 +815,22 @@ describe("tend.commands", function()
             _G.replies["agent.start"] = {
                 result = { session_id = "ses-N", stream_id = "str-N", status = "idle" },
             }
-            _G.ui_choices = { 1, 1 } -- task #1, then target #1 = "+ New session"
+            _G.ui_choices = { 1, 1 } -- task #1, then target #1 = default provider
             vim.cmd("TendTaskPick")
         ]])
         local sent = calls()
         assert.equal("task.list", sent[1].method)
         assert.same({ workspace_id = "ws-1" }, sent[1].params)
         assert.equal("session.list", sent[2].method)
+        assert.equal("provider.list", sent[3].method)
         -- A new session is started bound to the task, then handed the task.
-        assert.equal("agent.start", sent[3].method)
+        assert.equal("agent.start", sent[4].method)
         assert.same({
             provider_id = "codex",
             workspace_id = "ws-1",
             worktree_root = "/repo",
             task = { provider = "beads", workspace_id = "ws-1", id = "t-1" },
-        }, sent[3].params)
+        }, sent[4].params)
         -- Tracking the new session primes its commands (slash.list) before the
         -- task is handed over, so locate the prompt by method rather than index.
         local prompt = find_call(sent, "agent.prompt")
@@ -771,7 +872,8 @@ describe("tend.commands", function()
                     },
                 },
             }
-            _G.ui_choices = { 1, 2 } -- task #1, then target #2 = ses-9 (#1 is new)
+            -- task #1, then target #3 = ses-9 (#1, #2 are the two providers)
+            _G.ui_choices = { 1, 3 }
             vim.cmd("TendTaskPick")
         ]])
             local sent = calls()
@@ -789,6 +891,158 @@ describe("tend.commands", function()
             assert.equal("t-7", child.lua_get("_G.ctx.task.ref.id"))
         end
     )
+
+    --- Script a task, no sessions, and an agent.start reply, then run the
+    --- delegate picker on it via :TendTaskPick with the given target choice
+    --- (nil cancels it so a test can inspect the options).
+    local function delegate_with(target, setup)
+        child.lua(([[
+            _G.give_workspace()
+            _G.replies["task.list"] = {
+                result = {
+                    tasks = {
+                        {
+                            ref = { provider = "beads", workspace_id = "ws-1", id = "t-1" },
+                            title = "one",
+                            status = "open",
+                        },
+                    },
+                },
+            }
+            _G.replies["session.list"] = { result = { sessions = {} } }
+            _G.replies["agent.start"] = {
+                result = { session_id = "ses-N", stream_id = "str-N", status = "idle" },
+            }
+            %s
+            _G.ui_choices = { 1, %s }
+            vim.cmd("TendTaskPick")
+            _G.labels = {}
+        ]]):format(setup or "", tostring(target)))
+    end
+
+    -- The delegate picker's rendered labels, captured by re-running format_item.
+    local function picker_labels()
+        return child.lua_get([[(function()
+            local out = {}
+            for _, item in ipairs(_G.ui_items) do
+                table.insert(out, _G.last_format(item))
+            end
+            return out
+        end)()]])
+    end
+
+    describe("delegate picker providers", function()
+        before_each(function()
+            child.lua([[
+                local select = vim.ui.select
+                vim.ui.select = function(items, opts, on_choice)
+                    _G.last_format = opts.format_item
+                    return select(items, opts, on_choice)
+                end
+            ]])
+        end)
+
+        it(
+            "offers one new-session entry per enabled daemon provider",
+            function()
+                delegate_with(
+                    "nil",
+                    [[
+                _G.replies["provider.list"] = {
+                    result = {
+                        providers = {
+                            { provider_id = "codex", enabled = true, running = 1 },
+                            { provider_id = "kiro", enabled = false },
+                            { provider_id = "claude", enabled = true, running = 0 },
+                        },
+                    },
+                }
+            ]]
+                )
+                assert.same({
+                    "+ New session · codex (running)",
+                    "+ New session · claude",
+                }, picker_labels())
+            end
+        )
+
+        it("lists the default provider first and marks it", function()
+            delegate_with("nil", [[_G.ctx.provider_id = "claude"]])
+            assert.same({
+                "+ New session · claude (default)",
+                "+ New session · codex",
+            }, picker_labels())
+        end)
+
+        it("starts on the picked provider and makes it the default", function()
+            delegate_with(2, "")
+            local start = find_call(calls(), "agent.start")
+            assert.equal("claude", start.params.provider_id)
+            assert.equal("claude", child.lua_get("_G.ctx.provider_id"))
+        end)
+
+        it("never falls back to the client-config providers list", function()
+            -- Config lists codex/claude; the daemon enables only kiro.
+            delegate_with(
+                1,
+                [[
+                _G.replies["provider.list"] = {
+                    result = { providers = { { provider_id = "kiro", enabled = true } } },
+                }
+            ]]
+            )
+            local items = child.lua_get("_G.ui_items")
+            assert.equal(1, #items)
+            assert.equal("kiro", items[1].provider_id)
+            assert.equal(
+                "kiro",
+                find_call(calls(), "agent.start").params.provider_id
+            )
+        end)
+
+        it(
+            "keeps sessions reachable with a hint when none are enabled",
+            function()
+                delegate_with(
+                    1,
+                    [[
+                _G.replies["provider.list"] = { result = { providers = {} } }
+                _G.replies["session.list"] = {
+                    result = {
+                        sessions = {
+                            {
+                                session_id = "ses-9",
+                                provider_id = "codex",
+                                stream_id = "str-9",
+                                status = "idle",
+                                workspace_id = "ws-1",
+                            },
+                        },
+                    },
+                }
+            ]]
+                )
+                local labels = picker_labels()
+                assert.equal(2, #labels)
+                assert.is_not_nil(
+                    labels[1]:find("no providers enabled", 1, true)
+                )
+                -- Picking the hint is inert.
+                for _, c in ipairs(calls()) do
+                    assert.is_not.equal("agent.start", c.method)
+                    assert.is_not.equal("agent.prompt", c.method)
+                end
+                child.lua([[
+                _G.ui_choice = 2
+                _G.ctx:deliver_task(_G.ctx.task)
+            ]])
+                assert.equal(
+                    "ses-9",
+                    find_call(calls(), "agent.prompt").params.session_id
+                )
+            end
+        )
+    end)
 
     it("TendClaim claims the current task for the assignee", function()
         child.lua([[
